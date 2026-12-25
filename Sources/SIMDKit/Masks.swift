@@ -1,0 +1,20 @@
+/// The result of comparing 16 bytes with 16 others.
+public typealias ByteMask = SIMDMask<SIMD16<Int8>>
+
+extension SIMDMask where Storage == SIMD16<Int8> {
+    /// A bit for each lane, that of the first lane lowest.
+    @inlinable @inline(__always)
+    public var bits: UInt16 {
+        let v = SIMD16<UInt8>().replacing(with: SIMD16(1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128), where: self)
+        return UInt16(truncatingIfNeeded: v.lowHalf.wrappedSum()) | UInt16(truncatingIfNeeded: v.highHalf.wrappedSum()) &<< 8
+    }
+}
+
+extension SIMD where Scalar: Comparable {
+    /// The lesser of each two lanes, without the branches of `pointwiseMin`.
+    @inlinable @inline(__always)
+    public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    /// The greater of each two lanes.
+    @inlinable @inline(__always)
+    public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
