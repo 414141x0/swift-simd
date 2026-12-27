@@ -18,3 +18,45 @@ extension SIMD where Scalar: Comparable {
     @inlinable @inline(__always)
     public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
 }
+
+// Where only `Comparable` is known, the standard library compares lane by lane. Where the type is, it takes one instruction.
+extension SIMD2<Float> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD3<Float> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD4<Float> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD8<Float> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD16<Float> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD2<Double> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD4<Double> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD8<Int16> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD8<Int32> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}
+extension SIMD16<UInt8> {
+    @inlinable @inline(__always) public func lesser(_ other: Self) -> Self { replacing(with: other, where: other .< self) }
+    @inlinable @inline(__always) public func greater(_ other: Self) -> Self { replacing(with: other, where: other .> self) }
+}

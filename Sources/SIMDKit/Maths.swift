@@ -2,6 +2,12 @@
 // about the last digits of a `Double`. None of it needs a C library.
 
 extension SIMD8<Float> {
+    /// `self · b + c` in one step.
+    @inlinable @inline(__always)
+    public func times(_ b: SIMD8<Float>, plus c: Float) -> SIMD8<Float> { SIMD8(repeating: c).addingProduct(self, b) }
+    @inlinable @inline(__always)
+    public func times(_ b: Float, plus c: Float) -> SIMD8<Float> { SIMD8(repeating: c).addingProduct(self, b) }
+
     /// The numbers whose bits these are.
     @inlinable @inline(__always)
     public init(bits b: SIMD8<UInt32>) {
@@ -27,10 +33,10 @@ extension SIMD8<Float> {
         let e = (b &- 0x3F35_04F3) & 0xFF80_0000, m = SIMD8(bits: b &- e)
         let doublings = SIMD8<Float>(SIMD8<Int32>(truncatingIfNeeded: e) &>> 23)
         let t = (m - 1) / (m + 1), z = t * t
-        var s = z * 0.33956691 + 0.41175024
-        s = s * z + 0.57708192
-        s = s * z + 0.96179668
-        s = s * z + 2.88539008
+        var s = z.times(0.33956691, plus: 0.41175024)
+        s = s.times(z, plus: 0.57708192)
+        s = s.times(z, plus: 0.96179668)
+        s = s.times(z, plus: 2.88539008)
         return doublings + t * s
     }
     /// 2 to the power of each.
@@ -39,13 +45,13 @@ extension SIMD8<Float> {
         let x = greater(SIMD8(repeating: -126)).lesser(SIMD8(repeating: 127.999))
         // Added to this, a number ends up rounded in the lowest bits.
         let shifted = x + 12_582_912, r = x - (shifted - 12_582_912)
-        var p = r * 1.52019123e-5 + 1.54692915e-4
-        p = p * r + 1.33339226e-3
-        p = p * r + 9.61802725e-3
-        p = p * r + 5.55041035e-2
-        p = p * r + 2.40226512e-1
-        p = p * r + 6.93147181e-1
-        p = p * r + 1
+        var p = r.times(1.52019123e-5, plus: 1.54692915e-4)
+        p = p.times(r, plus: 1.33339226e-3)
+        p = p.times(r, plus: 9.61802725e-3)
+        p = p.times(r, plus: 5.55041035e-2)
+        p = p.times(r, plus: 2.40226512e-1)
+        p = p.times(r, plus: 6.93147181e-1)
+        p = p.times(r, plus: 1)
         return SIMD8(bits: p.bits &+ (shifted.bits &<< 23))
     }
     /// Each to a power. What is not more than zero gives zero.
@@ -58,9 +64,10 @@ extension SIMD8<Float> {
     @inlinable @inline(__always)
     public func cubeRoot() -> SIMD8<Float> {
         let a = magnitudes
-        var y = (a.log2() * (1 / 3 as Float)).exp2()
-        // One step more takes away what the logarithm has lost.
-        y -= (y * y * y - a) / (3 * y * y)
+        // The bits of a number are about its logarithm: a third of them is a good guess, and each step of Halley's makes three times as many digits right.
+        let third = SIMD8<Float>(SIMD8<Int32>(truncatingIfNeeded: a.bits &>> 8)) * (1 / 3 as Float) + (2_773_300 + 8_388_608)
+        var y = SIMD8(bits: (third.bits & 0x7F_FFFF) &<< 8)
+        for _ in 0..<2 { let q = y * y * y; y = y * (q + a + a) / (q + q + a) }
         return y.replacing(with: 0, where: a .== 0).signed(as: self)
     }
 
@@ -70,12 +77,12 @@ extension SIMD8<Float> {
         let shifted = self * 0.636619772 + 12_582_912, q = shifted - 12_582_912
         // A quarter of a turn is not exactly a number. It is taken off in two parts.
         let r = (self - q * 1.5703125) - q * 4.83826795e-4, z = r * r
-        var s = z * 2.71714918e-6 - 1.98391781e-4
-        s = s * z + 8.33332869e-3
-        s = s * z - 0.16666667
+        var s = z.times(2.71714918e-6, plus: -1.98391781e-4)
+        s = s.times(z, plus: 8.33332869e-3)
+        s = s.times(z, plus: -0.16666667)
         s = r + r * z * s
-        var c = z * 2.4372634e-5 - 1.38865289e-3
-        c = c * z + 4.16666132e-2
+        var c = z.times(2.4372634e-5, plus: -1.38865289e-3)
+        c = c.times(z, plus: 4.16666132e-2)
         c = 1 - z * 0.5 + z * z * c
         let turns = shifted.bits, isOdd = (turns & 1) .== 1
         let sine = s.replacing(with: c, where: isOdd), cosine = c.replacing(with: s, where: isOdd)
@@ -88,11 +95,11 @@ extension SIMD8<Float> {
         let low = ax.lesser(ay), high = ax.greater(ay)
         // Half the angle first: its tangent is less than 0.42, and a short series is enough.
         let t = low / (high + (low * low + high * high).squareRoot()).greater(SIMD8(repeating: .leastNormalMagnitude)), z = t * t
-        var a = z * 0.04714452 - 0.0845987
-        a = a * z + 0.11041204
-        a = a * z - 0.14281653
-        a = a * z + 0.19999886
-        a = a * z - 0.33333332
+        var a = z.times(0.04714452, plus: -0.0845987)
+        a = a.times(z, plus: 0.11041204)
+        a = a.times(z, plus: -0.14281653)
+        a = a.times(z, plus: 0.19999886)
+        a = a.times(z, plus: -0.33333332)
         a = (a * z * t + t) * 2
         a.replace(with: Float.pi / 2 - a, where: isSteep)
         a.replace(with: Float.pi - a, where: x .< 0)
