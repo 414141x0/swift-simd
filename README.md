@@ -38,13 +38,36 @@ let total = SIMD4<Int32>().adding(products: weights, values)  // four sums of fo
 | `log2()`, `exp2()`, `power(_:)`, `cubeRoot()`, `sineAndCosine()`, `angle(y:x:)` | Of eight numbers at once, right to about one part in a million, without a C library |
 | `Maths` | The same for a `Double`, right to about its last digits |
 
+## Matrices
+
+`MatrixKit` multiplies large ones, with the matrix unit of the processor (SME2, from Apple M4 and A18 on) where there is one, and with NEON everywhere else. The size is part of the type, so a product that doesn't fit doesn't compile.
+
+```swift
+import MatrixKit
+
+let looks = Matrix<256, 512> { row, column in weights[row][column] }
+let both = looks * words                                      // words has 512 rows, or this is an error
+
+// Numbers that are elsewhere already, and sizes that nobody knows before the program runs.
+out.add(product: MatrixSpan(a.span, rows: m, columns: k), MatrixSpan(b.span, rows: k, columns: n))
+```
+
+One core of an M4 Pro, in billions of operations a second:
+
+| Rows and columns | 16 | 32 | 64 | 128 | 256 | 512 | 1024 |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| With the matrix unit | | 53 | 110 | 230 | 460 | 720 | 800 |
+| With NEON | 13 | 27 | 51 | 75 | 95 | 100 | 100 |
+
+**Why only matrices?** Some cores share one unit. For work on each pixel, such as turning colours into others, it is 1.3 times as fast as NEON on one core, but on all cores together NEON is almost three times as fast. So everything in SIMDKit stays with NEON, and `Parallel` of [swift-parallel](https://github.com/414141x0/swift-parallel) brings in the other cores.
+
 ## Add it
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-simd.git", from: "0.4.0")
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.5.0"))
 ```
 
-and `.product(name: "SIMDKit", package: "swift-simd")` to the target. Needs Swift 6.4.
+and `.product(name: "SIMDKit", package: "swift-simd")` or `.product(name: "MatrixKit", package: "swift-simd")` to the target. Needs Swift 6.4.
 
 ## Good to know
 
