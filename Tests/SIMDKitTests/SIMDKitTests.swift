@@ -146,6 +146,17 @@ func scanning(count: Int) {
         let n = SIMD16<Int16>((0..<16).map { Int16($0 * 1000 - 5000) })
         #expect(n.lanes(atBytes: SIMD16(6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21)) == SIMD8((3..<11).map { Int16($0 * 1000 - 5000) }))
     }
+    @Test func `the lesser and the greater, however wide`() {
+        func check<V: SIMD>(_ a: V, _ b: V, _ l: V, _ g: V) where V.Scalar: FixedWidthInteger { for i in 0..<a.scalarCount { #expect(l[i] == min(a[i], b[i]) && g[i] == max(a[i], b[i])) } }
+        for _ in 0..<100 {
+            do { let a = some(SIMD32<UInt8>.self), b = some(SIMD32<UInt8>.self); check(a, b, a.lesser(b), a.greater(b)) }
+            do { let a = some(SIMD8<Int8>.self), b = some(SIMD8<Int8>.self); check(a, b, a.lesser(b), a.greater(b)) }
+            do { let a = some(SIMD16<Int16>.self), b = some(SIMD16<Int16>.self); check(a, b, a.lesser(b), a.greater(b)) }
+            do { let a = some(SIMD8<UInt16>.self), b = some(SIMD8<UInt16>.self); check(a, b, a.lesser(b), a.greater(b)) }
+            do { let a = some(SIMD4<Int32>.self), b = some(SIMD4<Int32>.self); check(a, b, a.lesser(b), a.greater(b)) }
+            do { let a = some(SIMD16<UInt32>.self), b = some(SIMD16<UInt32>.self); check(a, b, a.lesser(b), a.greater(b)) }
+        }
+    }
     @Test func `products are added by fours`() {
         let a = some(SIMD16<Int8>.self), b = some(SIMD16<Int8>.self), c = some(SIMD16<UInt8>.self), d = some(SIMD16<UInt8>.self)
         let r = SIMD4<Int32>(repeating: 5).adding(products: a, b), s = SIMD4<UInt32>(repeating: 5).adding(products: c, d)
