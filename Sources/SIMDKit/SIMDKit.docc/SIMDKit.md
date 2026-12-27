@@ -18,3 +18,7 @@ The test gets 16 bytes and says for each whether it is one to stop at. It must j
 ### Comparing
 
 - ``ByteMask``
+
+### Maths
+
+- ``Maths``
