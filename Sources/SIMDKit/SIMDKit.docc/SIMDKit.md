@@ -13,6 +13,8 @@ let i = bytes.firstByte { ($0 .< 0x20) .| ($0 .> 0x7E) }
 
 The test gets 16 bytes and says for each whether it is one to stop at. It must judge each byte by itself, because near the end it also gets bytes that are not part of the search.
 
+On ARM the operations on whole numbers are single instructions: distances, sums that stop at the end of their range, products twice as wide, tables. Other processors do the same in plain Swift.
+
 ## Topics
 
 ### Comparing
