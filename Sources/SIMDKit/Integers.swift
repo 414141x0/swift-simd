@@ -20,6 +20,24 @@ extension SIMD16<UInt8> {
     @inlinable @inline(__always) public func lanes(at i: SIMD16<UInt8>) -> Self { vqtbl1q_u8(self, i) }
     @inlinable @inline(__always) public func min() -> UInt8 { vminvq_u8(self) }
     @inlinable @inline(__always) public func max() -> UInt8 { vmaxvq_u8(self) }
+    /// The lanes of these where the bits of a mask are set, and of others where they aren't.
+    @inlinable @inline(__always) public func or(_ o: Self, mask: Self) -> Self { vbslq_u8(mask, self, o) }
+    /// Separates even-indexed lanes (`0, 2, ..., 14`) and odd-indexed lanes (`1, 3, ..., 15`) in two instructions.
+    @inlinable @inline(__always) public func deinterleaved() -> (even: SIMD8<UInt8>, odd: SIMD8<UInt8>) {
+        (vuzp1_u8(lowHalf, highHalf), vuzp2_u8(lowHalf, highHalf))
+    }
+    /// Widens all 16 byte lanes to unsigned 16-bit lanes (`vmovl_u8` / `vmovl_high_u8`).
+    @inlinable @inline(__always) public var widened: SIMD16<UInt16> {
+        SIMD16<UInt16>(lowHalf: vmovl_u8(lowHalf), highHalf: vmovl_high_u8(self))
+    }
+    /// Pairwise sums of adjacent bytes from `self` followed by `o` (`vpaddq_u8`).
+    @inlinable @inline(__always) public func pairwiseSums(with o: Self) -> Self { vpaddq_u8(self, o) }
+    /// Reinterprets every pair of bytes as a little-endian `UInt16` lane.
+    @inlinable @inline(__always) public var uint16s: SIMD8<UInt16> { vreinterpretq_u16_u8(self) }
+    /// Four-bit-per-lane narrow shift (`shrn.8b` with shift 4): maps each `0x00`/`0xFF` byte lane to nibble `0x0`/`0xF` in a `UInt64`.
+    @inlinable @inline(__always) public var narrowNibbles: UInt64 {
+        vmovn_u16(vreinterpretq_u16_u8(self) &>> 4).together
+    }
     /// The sum of all lanes.
     @inlinable @inline(__always) public func sum() -> UInt16 { vaddlvq_u8(self) }
 }
@@ -41,6 +59,8 @@ extension SIMD8<UInt8> {
     /// All lanes as one number, the first one lowest.
     @inlinable @inline(__always) public var together: UInt64 { vreinterpretq_u64_u8(vcombine_u8(self, self))[0] }
     @inlinable @inline(__always) public init(together v: UInt64) { self = vget_low_u8(vreinterpretq_u8_u64(SIMD2(v, 0))) }
+    /// Widens each byte to a 16-bit unsigned integer (`vmovl_u8`).
+    @inlinable @inline(__always) public var widened: SIMD8<UInt16> { vmovl_u8(self) }
     /// Each number, or the nearest that a byte can be.
     @inlinable @inline(__always) public init(clamping v: SIMD8<Int16>) { self = vqmovun_s16(v) }
     @inlinable @inline(__always) public init(clamping v: SIMD8<UInt16>) { self = vqmovn_u16(v) }
@@ -90,6 +110,12 @@ extension SIMD8<UInt16> {
     @inlinable @inline(__always) public func min() -> UInt16 { vminvq_u16(self) }
     @inlinable @inline(__always) public func max() -> UInt16 { vmaxvq_u16(self) }
     @inlinable @inline(__always) public func sum() -> UInt32 { vaddlvq_u16(self) }
+    /// Widens all 8 unsigned 16-bit lanes to unsigned 32-bit lanes (`vmovl_u16` / `vmovl_high_u16`).
+    @inlinable @inline(__always) public var widened: SIMD8<UInt32> {
+        SIMD8<UInt32>(lowHalf: vmovl_u16(vget_low_u16(self)), highHalf: vmovl_high_u16(self))
+    }
+    /// Two bytes at a time (zero-cost register reinterpret).
+    @inlinable @inline(__always) public var bytes: SIMD16<UInt8> { vreinterpretq_u8_u16(self) }
     /// The lanes of these where the bits of a mask are set, and of others where they aren't.
     @inlinable @inline(__always) public func or(_ o: Self, mask: Self) -> Self { vbslq_u16(mask, self, o) }
 }

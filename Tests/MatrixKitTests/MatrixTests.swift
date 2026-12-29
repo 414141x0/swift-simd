@@ -59,4 +59,27 @@ private func slowly(_ a: [Float], _ b: [Float], _ m: Int, _ k: Int, _ n: Int) ->
             out.add(product: MatrixSpan(a.span, rows: 4, columns: 4), MatrixSpan(a.span, rows: 4, columns: 4))
         }
     }
+    @Test(arguments: [(1, 1, 1), (7, 9, 15), (17, 33, 16), (31, 33, 17), (33, 65, 33), (96, 80, 64)])
+    func `double precision matches plain loops across AMX, SME, and NEON`(_ m: Int, _ k: Int, _ n: Int) {
+        let a = (0..<(m * k)).map { Double(($0 &* 7919 &+ 3) % 17 - 8) }
+        let b = (0..<(k * n)).map { Double(($0 &* 7919 &+ 11) % 17 - 8) }
+        var ref = [Double](repeating: 0, count: m * n)
+        for y in 0..<m { for z in 0..<k { for x in 0..<n { ref[y * n + x] += a[y * k + z] * b[z * n + x] } } }
+
+        var cAuto = [Double](repeating: 0, count: m * n), outAuto = cAuto.mutableSpan
+        outAuto.add(product: DoubleMatrixSpan(a.span, rows: m, columns: k), DoubleMatrixSpan(b.span, rows: k, columns: n))
+        #expect(cAuto == ref)
+
+        var cNeon = [Double](repeating: 0, count: m * n), outNeon = cNeon.mutableSpan
+        outNeon.add(product: DoubleMatrixSpan(a.span, rows: m, columns: k), DoubleMatrixSpan(b.span, rows: k, columns: n), using: .neon)
+        #expect(cNeon == ref)
+    }
+    @Test func `row slicing and DoubleMatrix work cleanly`() {
+        let a = DoubleMatrix<2, 3>([1, 2, 3, 4, 5, 6]), b = DoubleMatrix<3, 2>([7, 8, 9, 10, 11, 12])
+        #expect(a * b == DoubleMatrix<2, 2>([58, 64, 139, 154]))
+        let full = Matrix<64, 64> { r, c in Float((r + c) % 7) }
+        let slice = full.span.rows(16..<48)
+        #expect(slice.rows == 32 && slice.columns == 64 && slice[0, 5] == full[16, 5])
+        #expect(MatrixAccelerator.vectorBytes >= 16)
+    }
 }

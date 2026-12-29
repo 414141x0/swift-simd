@@ -89,6 +89,22 @@
 @inlinable func vcombine_u16(_ a: H4, _ b: H4) -> H8 { H8(lowHalf: a, highHalf: b) }
 @inlinable func vbsl_u16(_ m: H4, _ a: H4, _ b: H4) -> H4 { a & m | b & ~m }
 @inlinable func vbslq_u16(_ m: H8, _ a: H8, _ b: H8) -> H8 { a & m | b & ~m }
+@inlinable func vbslq_u8(_ m: B16, _ a: B16, _ b: B16) -> B16 { a & m | b & ~m }
+@inlinable func vuzp1_u8(_ a: B8, _ b: B8) -> B8 { B8(a[0], a[2], a[4], a[6], b[0], b[2], b[4], b[6]) }
+@inlinable func vuzp2_u8(_ a: B8, _ b: B8) -> B8 { B8(a[1], a[3], a[5], a[7], b[1], b[3], b[5], b[7]) }
+@inlinable func vmovl_u8(_ a: B8) -> H8 { each(a) { UInt16($0) } }
+@inlinable func vmovl_high_u8(_ a: B16) -> H8 { each(a.highHalf) { UInt16($0) } }
+@inlinable func vmovl_u16(_ a: H4) -> U4 { each(a) { UInt32($0) } }
+@inlinable func vmovl_high_u16(_ a: H8) -> U4 { each(a.highHalf) { UInt32($0) } }
+@inlinable func vpaddq_u8(_ a: B16, _ b: B16) -> B16 {
+    var r = B16()
+    for i in 0..<8 { r[i] = a[2 * i] &+ a[2 * i + 1] }
+    for i in 0..<8 { r[8 + i] = b[2 * i] &+ b[2 * i + 1] }
+    return r
+}
+@inlinable func vmovn_u16(_ a: H8) -> B8 { each(a) { UInt8(truncatingIfNeeded: $0) } }
+@inlinable func vreinterpretq_u16_u8(_ a: B16) -> H8 { var r = H8(); for i in 0..<8 { r[i] = UInt16(a[2 * i]) | UInt16(a[2 * i + 1]) &<< 8 }; return r }
+@inlinable func vreinterpretq_u8_u16(_ a: H8) -> B16 { var r = B16(); for i in 0..<16 { r[i] = UInt8(truncatingIfNeeded: a[i / 2] &>> UInt16(i % 2 * 8)) }; return r }
 
 @inlinable func vreinterpretq_u8_s16(_ a: S8) -> B16 { var r = B16(); for i in 0..<16 { r[i] = UInt8(truncatingIfNeeded: a[i / 2] >> Int16(i % 2 * 8)) }; return r }
 @inlinable func vreinterpretq_s16_u8(_ a: B16) -> S8 { var r = S8(); for i in 0..<8 { r[i] = Int16(truncatingIfNeeded: UInt16(a[2 * i]) | UInt16(a[2 * i + 1]) << 8) }; return r }
