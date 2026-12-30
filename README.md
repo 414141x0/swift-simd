@@ -23,7 +23,9 @@ let total = SIMD4<Int32>().adding(products: weights, values)  // four sums of fo
 | | |
 |---|---|
 | `RawSpan.firstByte(from:where:)` | Search with any test on 16 bytes, including the last few |
-| `ByteMask.bits` | A comparison as 16 bits |
+| `RawSpan.countBytes(from:where:)`, `isAllASCII(from:)` | How many pass a test, and the question that every reader of text begins with |
+| `ByteMask.nibbles`, `first`, `bits` | Whether any lane is set, which is the first, and a comparison as 16 bits |
+| `deinterleaved()`, `widened`, `pairwiseSums(with:)`, `or(_:mask:)` | Every other lane, twice the width, sums of neighbours, a choice bit by bit |
 | `lesser(_:)`, `greater(_:)` | Minimum and maximum without branches |
 | `distance(to:)`, `magnitudes`, `mean(with:)` | How far apart, how far from zero, the middle |
 | `addingClamped(_:)`, `subtractingClamped(_:)`, `init(clamping:)` | Numbers that stop at the end of their range |
@@ -40,12 +42,12 @@ let total = SIMD4<Int32>().adding(products: weights, values)  // four sums of fo
 
 ## Matrices
 
-`MatrixKit` multiplies large ones, with the matrix unit of the processor (SME2, from Apple M4 and A18 on) where there is one, and with NEON everywhere else. The size is part of the type, so a product that doesn't fit doesn't compile.
+`MatrixKit` multiplies large ones, of `Float` or `Double`: with the matrix unit of the processor (SME, from Apple M4 and A18 on) where there is one, and with NEON everywhere else. The size is part of the type, so a product that doesn't fit doesn't compile.
 
 ```swift
 import MatrixKit
 
-let looks = Matrix<256, 512> { row, column in weights[row][column] }
+let looks = Matrix<256, 512, Float> { row, column in weights[row][column] }
 let both = looks * words                                      // words has 512 rows, or this is an error
 
 // Numbers that are elsewhere already, and sizes that nobody knows before the program runs.
@@ -56,15 +58,23 @@ One core of an M4 Pro, in billions of operations a second:
 
 | Rows and columns | 16 | 32 | 64 | 128 | 256 | 512 | 1024 |
 |---|--:|--:|--:|--:|--:|--:|--:|
-| With the matrix unit | | 53 | 110 | 230 | 460 | 720 | 800 |
-| With NEON | 13 | 27 | 51 | 75 | 95 | 100 | 100 |
+| `Float` with the matrix unit | | 49 | 116 | 260 | 460 | 710 | 780 |
+| `Float` with NEON | 15 | 28 | 59 | 87 | 100 | 105 | 105 |
+| `Double` with the matrix unit | | 28 | 52 | 120 | 185 | 210 | 200 |
+| `Double` with NEON | 11 | 21 | 33 | 42 | 51 | 54 | 54 |
+
+**Processors before M4 and A18** have a matrix unit too, called AMX. Apple never described it, so MatrixKit leaves it alone unless a program asks for it with the package's trait `AMX`:
+
+```swift
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.0"), traits: ["AMX"])
+```
 
 **Why only matrices?** Some cores share one unit. For work on each pixel, such as turning colours into others, it is 1.3 times as fast as NEON on one core, but on all cores together NEON is almost three times as fast. So everything in SIMDKit stays with NEON, and `Parallel` of [swift-parallel](https://github.com/414141x0/swift-parallel) brings in the other cores.
 
 ## Add it
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.5.0"))
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.0"))
 ```
 
 and `.product(name: "SIMDKit", package: "swift-simd")` or `.product(name: "MatrixKit", package: "swift-simd")` to the target. Needs Swift 6.4.

@@ -1,6 +1,5 @@
 import Foundation
 import SIMDKit
-import Foundation
 import Testing
 
 @Test("Bits of a mask, for every lane")
@@ -8,7 +7,7 @@ func bits() {
     for m in 0..<1 << 16 {
         var v = SIMD16<UInt8>()
         for i in 0..<16 where m >> i & 1 == 1 { v[i] = 7 }
-        guard (v .== SIMD16(repeating: 7)).bits == m else { Issue.record("\(m)"); return }
+        guard (v .== SIMD16(repeating: 7)).bits == m, (v .== 7).first == (m == 0 ? 16 : m.trailingZeroBitCount), (v &<< 5).highBitMask == m else { Issue.record("\(m)"); return }
     }
 }
 
@@ -27,7 +26,10 @@ func bytes() {
 }
 
 @Test("Running sums")
-func sums() { #expect(SIMD8<Float>(1, 2, 3, 4, 5, 6, 7, 8).runningSums == [1, 3, 6, 10, 15, 21, 28, 36]) }
+func sums() {
+    #expect(SIMD8<Float>(1, 2, 3, 4, 5, 6, 7, 8).runningSums == [1, 3, 6, 10, 15, 21, 28, 36])
+    #expect(SIMD4<UInt32>(1, 2, 3, .max).runningSums == [1, 3, 6, 5])
+}
 
 @Test("The first byte, wherever it is", arguments: 0..<70)
 func scanning(count: Int) {
@@ -43,6 +45,33 @@ func scanning(count: Int) {
             #expect(b.span.bytes.firstByte(from: start) { $0 .== 0 } == nil)
         }
     }
+}
+
+@Test("Counting bytes, and whether they are ASCII", arguments: [0, 1, 3, 4, 7, 8, 9, 15, 16, 17, 63, 64, 65, 200, 9000, 40_000])
+func counting(count: Int) {
+    let b = (0..<count).map { UInt8(truncatingIfNeeded: $0 &* 7919 >> 3) }
+    for start in Set([0, count / 3, count]) {
+        let n = b.span.bytes.countBytes(from: start) { $0 .> 99 }
+        #expect(n == b[start...].count { $0 > 99 })
+    }
+    let ones = [UInt8](repeating: 1, count: count), all = ones.span.bytes.countBytes { $0 .== 1 }
+    #expect(all == count)
+    var plain = b.map { $0 & 127 }
+    func isPlain(from start: Int = 0) -> Bool { plain.span.bytes.isAllASCII(from: start) }
+    #expect(isPlain())
+    for at in Set([0, count / 2, count - 1]) where at >= 0 && at < count {
+        plain[at] |= 128
+        #expect(!isPlain() && isPlain(from: at + 1))
+        plain[at] &= 127
+    }
+}
+
+@Test("Lanes apart, together and wider")
+func lanes() {
+    let v = SIMD16<UInt8>(truncatingIfNeeded: SIMD16<Int>(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 250)), (even, odd) = v.deinterleaved()
+    #expect(even == [0, 2, 4, 6, 8, 10, 12, 14] && odd == [1, 3, 5, 7, 9, 11, 13, 250] && v.widened == SIMD16<UInt16>(truncatingIfNeeded: v) && odd.widened[7] == 250)
+    #expect(v.pairwiseSums(with: v &+ 1)[7] == 8 && v.pairwiseSums(with: v &+ 1)[8] == 3 && v.uint16s[1] == 0x0302 && v.uint16s.bytes == v && v.uint16s.widened[1] == 0x0302)
+    #expect(v.or(.zero, mask: SIMD16(repeating: 0x0F)) == v & 0x0F)
 }
 
 /// Against the C library.

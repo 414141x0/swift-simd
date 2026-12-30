@@ -2,11 +2,19 @@
 public typealias ByteMask = SIMDMask<SIMD16<Int8>>
 
 extension SIMDMask where Storage == SIMD16<Int8> {
+    /// Four bits for each lane, all of them set or none. Two instructions, so this is the way to ask whether any lane is set, or which is the first.
+    @inlinable @inline(__always)
+    public var nibbles: UInt64 { SIMD16<UInt8>().replacing(with: SIMD16(repeating: 0xFF), where: self).nibbles }
+    /// The first lane that is set, or 16.
+    @inlinable @inline(__always)
+    public var first: Int { nibbles.trailingZeroBitCount &>> 2 }
+
     /// A bit for each lane, that of the first lane lowest.
     @inlinable @inline(__always)
     public var bits: UInt16 {
         let v = SIMD16<UInt8>().replacing(with: SIMD16(1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128), where: self)
-        return UInt16(truncatingIfNeeded: v.lowHalf.wrappedSum()) | UInt16(truncatingIfNeeded: v.highHalf.wrappedSum()) &<< 8
+        let two = v.pairwiseSums(with: v), four = two.pairwiseSums(with: two)
+        return four.pairwiseSums(with: four).uint16s[0]
     }
 }
 

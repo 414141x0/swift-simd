@@ -31,3 +31,12 @@ extension SIMD8<Float> {
         return v
     }
 }
+
+extension SIMD4<UInt32> {
+    /// The first lane, the sum of the first two, and so on.
+    @inlinable @inline(__always)
+    public var runningSums: Self {
+        let two = self &+ Self(0, self[0], self[1], self[2])
+        return two &+ Self(0, 0, two[0], two[1])
+    }
+}
