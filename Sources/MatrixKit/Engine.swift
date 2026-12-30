@@ -1,0 +1,75 @@
+// MatrixKit/Engine.swift
+// What multiplies, and what it can multiply.
+
+import CMatrix
+
+/// What part of the processor makes a product. Nobody has to say it: ``MatrixElement/bestEngine`` is taken where there is enough to do.
+public enum MatrixEngine: Sendable {
+    /// The vectors that every core has for itself.
+    case vectors
+    /// The matrix unit (SME) that some cores share, from Apple M4 and A18 on.
+    case sme
+    /// The older unit (AMX) of the processors before. Apple never described it, so it is only used by programs that turn on the trait `AMX` of this package.
+    case amx
+}
+
+/// `Float` and `Double`.
+public protocol MatrixElement: BinaryFloatingPoint, BitwiseCopyable, Sendable {
+    /// The fastest engine for large products that this processor has.
+    static var bestEngine: MatrixEngine { get }
+    // The product as a whole is here, so that it is made for each kind of number once, and in this module.
+    static func _add(_ a: MatrixSpan<Self>, _ b: MatrixSpan<Self>, to sums: inout MutableSpan<Self>, stride: Int, engine: MatrixEngine)
+}
+
+#if hasFeature(Embedded)
+typealias VectorElement = SIMDScalar
+#else
+/// Elsewhere the numbers in vectors can always be coded, and the compiler wants to hear it.
+typealias VectorElement = SIMDScalar & Codable
+#endif
+
+/// What only this module needs to know about a kind of number.
+protocol TiledElement: MatrixElement, VectorElement, ConvertibleFromBytes, ConvertibleToBytes {
+    /// 32 bytes of them.
+    associatedtype Vector: SIMD, BitwiseCopyable, ConvertibleFromBytes, ConvertibleToBytes where Vector.Scalar == Self
+    associatedtype Four: BitwiseCopyable, ConvertibleFromBytes, ConvertibleToBytes = SIMD4<Self> where Four == SIMD4<Self>
+    /// How many numbers wide the tiles of the matrix unit are. They are 32 high.
+    static var unitColumns: Int { get }
+    /// The sums of products of `a.count / 32` columns and rows. `false` if the engine can't now.
+    static func unitSums(_ a: Span<Self>, _ b: Span<Self>, _ sums: inout MutableSpan<Self>, _ engine: MatrixEngine) -> Bool
+}
+
+private func best(sme: Bool) -> MatrixEngine {
+    if sme { return .sme }
+#if AMX
+    if matrix_has_amx() { return .amx }
+#endif
+    return .vectors
+}
+// Asked for once.
+private let forFloat = best(sme: matrix_has_sme()), forDouble = best(sme: matrix_has_sme_double())
+
+extension Float: TiledElement {
+    typealias Vector = SIMD8<Float>
+    static var unitColumns: Int { 32 }
+    public static var bestEngine: MatrixEngine { forFloat }
+    static func unitSums(_ a: Span<Float>, _ b: Span<Float>, _ sums: inout MutableSpan<Float>, _ engine: MatrixEngine) -> Bool {
+#if AMX
+        if engine == .amx { return matrix_amx_float(a, b, &sums) }
+#endif
+        return matrix_sme_float(a, b, &sums)
+    }
+    public static func _add(_ a: MatrixSpan<Float>, _ b: MatrixSpan<Float>, to sums: inout MutableSpan<Float>, stride: Int, engine: MatrixEngine) { sums.addTiles(a, b, stride, engine) }
+}
+extension Double: TiledElement {
+    typealias Vector = SIMD4<Double>
+    static var unitColumns: Int { 16 }
+    public static var bestEngine: MatrixEngine { forDouble }
+    static func unitSums(_ a: Span<Double>, _ b: Span<Double>, _ sums: inout MutableSpan<Double>, _ engine: MatrixEngine) -> Bool {
+#if AMX
+        if engine == .amx { return matrix_amx_double(a, b, &sums) }
+#endif
+        return matrix_sme_double(a, b, &sums)
+    }
+    public static func _add(_ a: MatrixSpan<Double>, _ b: MatrixSpan<Double>, to sums: inout MutableSpan<Double>, stride: Int, engine: MatrixEngine) { sums.addTiles(a, b, stride, engine) }
+}

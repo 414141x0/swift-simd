@@ -2,23 +2,19 @@
 public typealias ByteMask = SIMDMask<SIMD16<Int8>>
 
 extension SIMDMask where Storage == SIMD16<Int8> {
-    /// Four bits per lane (`0x0` or `0xF` in nibble `i`), computed in 2 NEON instructions (`vshrn_n_u16`).
-    ///
-    /// Use `nibbles.trailingZeroBitCount &>> 2` for the first matching lane index in O(1),
-    /// or `nibbles != 0` / `nibbles == .max` to test any/all lanes without horizontal sums.
+    /// Four bits for each lane, all of them set or none. Two instructions, so this is the way to ask whether any lane is set, or which is the first.
     @inlinable @inline(__always)
-    public var nibbles: UInt64 {
-        SIMD16<UInt8>().replacing(with: SIMD16(repeating: 0xFF), where: self).narrowNibbles
-    }
+    public var nibbles: UInt64 { SIMD16<UInt8>().replacing(with: SIMD16(repeating: 0xFF), where: self).nibbles }
+    /// The first lane that is set, or 16.
+    @inlinable @inline(__always)
+    public var first: Int { nibbles.trailingZeroBitCount &>> 2 }
 
-    /// A bit for each lane, that of the first lane lowest (single NEON `vpaddq_u8` pairwise chain).
+    /// A bit for each lane, that of the first lane lowest.
     @inlinable @inline(__always)
     public var bits: UInt16 {
         let v = SIMD16<UInt8>().replacing(with: SIMD16(1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128), where: self)
-        let p1 = v.pairwiseSums(with: v)
-        let p2 = p1.pairwiseSums(with: p1)
-        let p3 = p2.pairwiseSums(with: p2)
-        return p3.uint16s[0]
+        let two = v.pairwiseSums(with: v), four = two.pairwiseSums(with: two)
+        return four.pairwiseSums(with: four).uint16s[0]
     }
 }
 

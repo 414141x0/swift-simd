@@ -1,115 +1,90 @@
-// Scanning.swift — Cache-line-unrolled (64-byte) SIMD byte scanning, counting, and ASCII checks.
-
 extension RawSpan {
-    /// The first byte from `start` on that passes a test, scanning 64 bytes (4 NEON vectors) per loop
-    /// and using 2-instruction `ByteMask.nibbles` (`vshrn_n_u16`) to pinpoint the exact lane.
+    /// The first byte from `start` on that passes a test, which looks at 16 at a time.
     ///
     ///     // The first byte that isn't printable ASCII.
     ///     bytes.firstByte { ($0 .< 0x20) .| ($0 .> 0x7E) }
+    ///
+    /// The test must judge each byte by itself: near the end it also gets bytes that were there before or aren't there at all.
     @inlinable @inline(__always)
     public func firstByte(from start: Int = 0, where test: (SIMD16<UInt8>) -> ByteMask) -> Int? {
         var i = start
-        // 64-byte cache-line unrolled fast path (1 branch per 64 bytes!)
         while i &+ 64 <= byteCount {
-            let m0 = test(load(fromByteOffset: i, as: SIMD16<UInt8>.self))
-            let m1 = test(load(fromByteOffset: i &+ 16, as: SIMD16<UInt8>.self))
-            let m2 = test(load(fromByteOffset: i &+ 32, as: SIMD16<UInt8>.self))
-            let m3 = test(load(fromByteOffset: i &+ 48, as: SIMD16<UInt8>.self))
-            let combined = (m0 .| m1) .| (m2 .| m3)
-            if combined.nibbles != 0 {
-                let n0 = m0.nibbles; if n0 != 0 { return i &+ (n0.trailingZeroBitCount &>> 2) }
-                let n1 = m1.nibbles; if n1 != 0 { return i &+ 16 &+ (n1.trailingZeroBitCount &>> 2) }
-                let n2 = m2.nibbles; if n2 != 0 { return i &+ 32 &+ (n2.trailingZeroBitCount &>> 2) }
-                return i &+ 48 &+ (m3.nibbles.trailingZeroBitCount &>> 2)
+            let a = test(sixteen(i)), b = test(sixteen(i &+ 16)), c = test(sixteen(i &+ 32)), d = test(sixteen(i &+ 48))
+            if (a .| b .| (c .| d)).nibbles != 0 {
+                if a.nibbles != 0 { return i &+ a.first }
+                if b.nibbles != 0 { return i &+ 16 &+ b.first }
+                return c.nibbles != 0 ? i &+ 32 &+ c.first : i &+ 48 &+ d.first
             }
             i &+= 64
         }
         while i &+ 16 <= byteCount {
-            let n = test(load(fromByteOffset: i, as: SIMD16<UInt8>.self)).nibbles
-            if n != 0 { return i &+ (n.trailingZeroBitCount &>> 2) }
+            let mask = test(sixteen(i))
+            if mask.nibbles != 0 { return i &+ mask.first }
             i &+= 16
         }
         if i >= byteCount { return nil }
-        let first = Swift.max(0, byteCount &- 16)
-        var v = SIMD16<UInt8>()
-        if byteCount >= 16 { v = load(fromByteOffset: first, as: SIMD16<UInt8>.self) }
-        else { for k in 0..<byteCount { v[k] = load(fromByteOffset: k, as: UInt8.self) } }
-        let bits = UInt32(test(v).bits) & (1 &<< UInt32(byteCount &- first) &- 1) & ~(1 &<< UInt32(i &- first) &- 1)
-        return bits == 0 ? nil : first &+ bits.trailingZeroBitCount
+        if byteCount >= 16 {
+            // The last ones together with what is before them.
+            let nibbles = test(sixteen(byteCount &- 16)).nibbles &>> UInt64(4 &* (16 &- (byteCount &- i)))
+            return nibbles == 0 ? nil : i &+ nibbles.trailingZeroBitCount &>> 2
+        }
+        let nibbles = test(last(from: i)).nibbles & .max &>> UInt64(4 &* (16 &- (byteCount &- i)))
+        return nibbles == 0 ? nil : i &+ nibbles.trailingZeroBitCount &>> 2
     }
 
-    /// Counts how many bytes from `start` on satisfy `test` at memory-bandwidth speed.
-    ///
-    /// Accumulates per-lane match counts across up to 255 vectors (4,080 bytes) inside one
-    /// `SIMD16<UInt8>` vector register before performing a single horizontal `vaddlvq_u8` sum!
+    /// How many bytes from `start` on pass a test, which must judge each byte by itself.
     @inlinable @inline(__always)
     public func countBytes(from start: Int = 0, where test: (SIMD16<UInt8>) -> ByteMask) -> Int {
-        var i = start
-        var total = 0
-        let ones = SIMD16<UInt8>(repeating: 1)
-        let zeros = SIMD16<UInt8>(repeating: 0)
-
-        // Outer batch: up to 127 × 64 bytes (= 8,128 bytes) across 2 independent accumulators
-        // (max 254 per lane <= 255) with ZERO horizontal sums inside the inner loop!
+        var i = start, total = 0
         while i &+ 64 <= byteCount {
-            var acc0 = zeros
-            var acc1 = zeros
-            var batches = 0
-            while batches < 127 && i &+ 64 <= byteCount {
-                let m0 = test(load(fromByteOffset: i, as: SIMD16<UInt8>.self))
-                let m1 = test(load(fromByteOffset: i &+ 16, as: SIMD16<UInt8>.self))
-                let m2 = test(load(fromByteOffset: i &+ 32, as: SIMD16<UInt8>.self))
-                let m3 = test(load(fromByteOffset: i &+ 48, as: SIMD16<UInt8>.self))
-                acc0 &+= zeros.replacing(with: ones, where: m0)
-                acc1 &+= zeros.replacing(with: ones, where: m1)
-                acc0 &+= zeros.replacing(with: ones, where: m2)
-                acc1 &+= zeros.replacing(with: ones, where: m3)
+            // Each lane counts for itself. After 127 rounds it has room for no more, and only then all are added up.
+            var a = SIMD16<UInt8>(), b = a
+            let end = i &+ 64 &* Swift.min(127, (byteCount &- i) / 64)
+            while i < end {
+                a = a.counting(test(sixteen(i))).counting(test(sixteen(i &+ 16)))
+                b = b.counting(test(sixteen(i &+ 32))).counting(test(sixteen(i &+ 48)))
                 i &+= 64
-                batches &+= 1
             }
-            total &+= Int(acc0.sum()) &+ Int(acc1.sum())
+            total &+= Int(a.sum()) &+ Int(b.sum())
         }
-        while i &+ 16 <= byteCount {
-            let n = test(load(fromByteOffset: i, as: SIMD16<UInt8>.self)).nibbles
-            total &+= n.nonzeroBitCount &>> 2
-            i &+= 16
-        }
-        if i < byteCount {
-            var v = SIMD16<UInt8>()
-            let rem = byteCount &- i
-            for k in 0..<rem { v[k] = load(fromByteOffset: i &+ k, as: UInt8.self) }
-            let validBits = (UInt32(1) &<< UInt32(rem)) &- 1
-            total &+= (UInt32(test(v).bits) & validBits).nonzeroBitCount
-        }
-        return total
+        while i &+ 16 <= byteCount { total &+= test(sixteen(i)).nibbles.nonzeroBitCount &>> 2; i &+= 16 }
+        if i >= byteCount { return total }
+        return total &+ (test(last(from: i)).bits & .max &>> UInt16(16 &- (byteCount &- i))).nonzeroBitCount
     }
 
-    /// Whether every byte from `start` on is ASCII (`< 0x80`), OR-reducing 64 bytes per loop iteration
-    /// with zero inner-loop branches and a 4 KB early-exit check.
+    /// Whether every byte from `start` on is ASCII.
     @inlinable @inline(__always)
     public func isAllASCII(from start: Int = 0) -> Bool {
         var i = start
-        var orAll = SIMD16<UInt8>(repeating: 0)
         while i &+ 64 <= byteCount {
-            let limit = Swift.min(byteCount, i &+ 4096)
-            while i &+ 64 <= limit {
-                let a = load(fromByteOffset: i, as: SIMD16<UInt8>.self) | load(fromByteOffset: i &+ 16, as: SIMD16<UInt8>.self)
-                let b = load(fromByteOffset: i &+ 32, as: SIMD16<UInt8>.self) | load(fromByteOffset: i &+ 48, as: SIMD16<UInt8>.self)
-                orAll |= (a | b)
-                i &+= 64
-            }
-            if orAll.max() >= 0x80 { return false }
+            // 4096 bytes at a time without asking in between.
+            var all = SIMD16<UInt8>()
+            let end = i &+ 64 &* Swift.min(64, (byteCount &- i) / 64)
+            while i < end { all |= sixteen(i) | sixteen(i &+ 16) | (sixteen(i &+ 32) | sixteen(i &+ 48)); i &+= 64 }
+            if all.max() >= 0x80 { return false }
         }
-        while i &+ 16 <= byteCount {
-            orAll |= load(fromByteOffset: i, as: SIMD16<UInt8>.self)
-            i &+= 16
+        var all = SIMD16<UInt8>()
+        while i &+ 16 <= byteCount { all |= sixteen(i); i &+= 16 }
+        if i < byteCount { all |= last(from: i) }
+        return all.max() < 0x80
+    }
+
+    @inlinable @inline(__always) func sixteen(_ i: Int) -> SIMD16<UInt8> { load(fromByteOffset: i, as: SIMD16<UInt8>.self) }
+    /// The bytes from `i` on, of which there are fewer than 16, and zeros after them.
+    @inlinable @inline(__always) func last(from i: Int) -> SIMD16<UInt8> {
+        let n = byteCount &- i
+        // Two loads that overlap, and what both have moved into its place.
+        if n >= 8 {
+            let low = load(fromByteOffset: i, as: UInt64.self), high = load(fromByteOffset: byteCount &- 8, as: UInt64.self)
+            return SIMD16(lowHalf: SIMD8(together: low), highHalf: SIMD8(together: n == 8 ? 0 : high &>> UInt64(8 &* (16 &- n))))
         }
-        if orAll.max() >= 0x80 { return false }
-        while i < byteCount {
-            if load(fromByteOffset: i, as: UInt8.self) >= 0x80 { return false }
-            i &+= 1
+        var v: UInt64 = 0
+        if n >= 4 {
+            v = UInt64(load(fromByteOffset: i, as: UInt32.self)) | UInt64(load(fromByteOffset: byteCount &- 4, as: UInt32.self)) &<< UInt64(8 &* (n &- 4))
+        } else {
+            for k in 0..<n { v |= UInt64(load(fromByteOffset: i &+ k, as: UInt8.self)) &<< UInt64(8 &* k) }
         }
-        return true
+        return SIMD16(lowHalf: SIMD8(together: v), highHalf: SIMD8())
     }
 }
 
@@ -129,7 +104,10 @@ extension SIMD16<UInt8> {
     /// Which lanes hold at least this byte.
     @inlinable @inline(__always)
     public static func .>= (a: Self, b: UInt8) -> ByteMask { a .>= Self(repeating: b) }
-    /// A 16-bit mask with bit `i` set whenever lane `i` has its high bit (`0x80`) set.
+    /// The highest bit of each lane, that of the first lane lowest.
     @inlinable @inline(__always)
     public var highBitMask: UInt16 { (self .>= 0x80).bits }
+    /// One more in each lane where a mask is set.
+    @inlinable @inline(__always)
+    func counting(_ mask: ByteMask) -> Self { self &+ Self().replacing(with: Self(repeating: 1), where: mask) }
 }
