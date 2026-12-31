@@ -11,6 +11,18 @@ func bits() {
     }
 }
 
+@Test("Bits of 64 bytes, also near the end")
+func bitsOfBlock() {
+    for count in [0, 1, 15, 16, 40, 63, 64, 65, 200] {
+        let bytes = (0..<count).map { _ in UInt8.random(in: 1...255) }
+        for i in 0...count {
+            let bits = bytes.span.bytes.block(at: i).bits { $0 .> 99 }
+            let expected = (0..<64).reduce(0 as UInt64) { $0 | (i + $1 < count && bytes[i + $1] > 99 ? 1 << UInt64($1) : 0) }
+            #expect(bits == expected)
+        }
+    }
+}
+
 @Test("Lesser and greater")
 func order() {
     let a = SIMD4<Float>(1, -2, 3, 0), b = SIMD4<Float>(2, -3, 3, -1)
@@ -199,4 +211,46 @@ func lanes() {
         #expect(v.whole == SIMD8(1, -1, 2, .max, .min, 0, 0, -7) && v.nearest == SIMD8(2, -2, 2, .max, .min, 0, 0, -8))
         #expect(v.lowHalf.max() == 1e20 && v.lowHalf.min() == -1.5 && SIMD4<Float>(1, 2, 3, 4).sum() == 10)
     }
+}
+
+@Suite struct Base64Tests {
+    @Test func `it is the same as Foundation's, however long`() {
+        for count in Array(0..<200) + [1000, 4099] {
+            let bytes = (0..<count).map { _ in UInt8.random(in: 0...255) }, text = Data(bytes).base64EncodedString()
+            let url = text.filter { $0 != "=" }.map { $0 == "+" ? "-" : $0 == "/" ? "_" : $0 }
+            #expect(String(decoding: Base64.encode(bytes.span), as: UTF8.self) == text)
+            #expect(Base64.encode(bytes.span, forURLs: true) == Array(String(url).utf8))
+            for t in [text, String(url), text.replacing("=", with: "")] { #expect(Base64.decode(Array(t.utf8).span) == bytes, "\(t)") }
+            #expect(Base64.decode(Array(Data(bytes).base64EncodedString(options: [.lineLength64Characters, .endLineWithCarriageReturn, .endLineWithLineFeed]).utf8).span, skippingSpace: true) == bytes)
+        }
+    }
+    @Test func `every byte that is no letter is found, wherever it is`() {
+        let letters = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_".utf8)
+        for count in [4, 6, 15, 16, 20, 64, 90, 131] {
+            for place in 0..<count {
+                for byte in UInt8.min...255 {
+                    var text = [UInt8](repeating: 0x51, count: count)
+                    text[place] = byte
+                    let isEnd = count % 4 == 0 && place == count - 1 && byte == 0x3D
+                    #expect((Base64.decode(text.span) != nil) == (letters.contains(byte) || isEnd), "\(byte) at \(place) of \(count)")
+                }
+            }
+        }
+        for bad in ["A", "AAAAA", "=", "==", "===", "A===", "AA=", "AAA==", "AAAA=", "AAAA====", "AA==AAAA", "AA A"] { #expect(Base64.decode(Array(bad.utf8).span) == nil, "\(bad)") }
+        #expect(Base64.decode(Array("AA\u{1}AA".utf8).span, skippingSpace: true) == nil)
+    }
+}
+
+@Test func `Vectors are appended, with room and without`() {
+    for count in 0...100 {
+        let bytes = (0..<count).map { UInt8($0) }
+        for room in [0, 7, 16] {
+            let copy = [UInt8](capacity: count + room) { out in
+                for i in stride(from: 0, to: count, by: 16) { out.append(bytes.span.bytes.vector(at: i), count: min(16, count - i)) }
+            }
+            #expect(copy == bytes)
+        }
+    }
+    let two: [UInt8] = [98, 99]
+    #expect(two.span.bytes.vector(at: 0) == SIMD16(98, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) && two.span.bytes.vector(at: 2) == SIMD16())
 }

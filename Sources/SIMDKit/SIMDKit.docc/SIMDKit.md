@@ -24,3 +24,7 @@ On ARM the operations on whole numbers are single instructions: distances, sums 
 ### Maths
 
 - ``Maths``
+
+### Text
+
+- ``Base64``

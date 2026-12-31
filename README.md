@@ -23,6 +23,9 @@ let total = SIMD4<Int32>().adding(products: weights, values)  // four sums of fo
 | | |
 |---|---|
 | `RawSpan.firstByte(from:where:)` | Search with any test on 16 bytes, including the last few |
+| `RawSpan.vector(at:)`, `block(at:)`, `SIMD64.bits(where:)` | 16 or 64 bytes with zeros after the end, and a bit for each that passes a test |
+| `OutputSpan.append(_:count:)` | The first few bytes of a vector at once |
+| `Base64` | Reading and writing it, both kinds of letters. 6 to 7 GB a second on one core of an M4 Pro |
 | `RawSpan.countBytes(from:where:)`, `isAllASCII(from:)` | How many pass a test, and the question that every reader of text begins with |
 | `ByteMask.nibbles`, `first`, `bits` | Whether any lane is set, which is the first, and a comparison as 16 bits |
 | `deinterleaved()`, `widened`, `pairwiseSums(with:)`, `or(_:mask:)` | Every other lane, twice the width, sums of neighbours, a choice bit by bit |
@@ -66,7 +69,7 @@ One core of an M4 Pro, in billions of operations a second:
 **Processors before M4 and A18** have a matrix unit too, called AMX. Apple never described it, so MatrixKit leaves it alone unless a program asks for it with the package's trait `AMX`:
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.0"), traits: ["AMX"])
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.1"), traits: ["AMX"])
 ```
 
 **Why only matrices?** Some cores share one unit. For work on each pixel, such as turning colours into others, it is 1.3 times as fast as NEON on one core, but on all cores together NEON is almost three times as fast. So everything in SIMDKit stays with NEON, and `Parallel` of [swift-parallel](https://github.com/414141x0/swift-parallel) brings in the other cores.
@@ -74,7 +77,7 @@ One core of an M4 Pro, in billions of operations a second:
 ## Add it
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.0"))
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.1"))
 ```
 
 and `.product(name: "SIMDKit", package: "swift-simd")` or `.product(name: "MatrixKit", package: "swift-simd")` to the target. Needs Swift 6.4.

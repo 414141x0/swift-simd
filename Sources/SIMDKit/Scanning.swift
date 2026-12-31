@@ -69,6 +69,18 @@ extension RawSpan {
         return all.max() < 0x80
     }
 
+    /// 64 bytes, and zeros where there are none any more.
+    ///
+    /// With ``Swift/SIMD64/bits(where:)`` they become 64 bits, so that arithmetic says for all of them at once what a loop would have to find out byte by byte.
+    @inlinable @inline(__always)
+    public func block(at i: Int) -> SIMD64<UInt8> {
+        if i &+ 64 <= byteCount { return SIMD64(lowHalf: SIMD32(lowHalf: sixteen(i), highHalf: sixteen(i &+ 16)), highHalf: SIMD32(lowHalf: sixteen(i &+ 32), highHalf: sixteen(i &+ 48))) }
+        return SIMD64(lowHalf: SIMD32(lowHalf: vector(at: i), highHalf: vector(at: i &+ 16)), highHalf: SIMD32(lowHalf: vector(at: i &+ 32), highHalf: vector(at: i &+ 48)))
+    }
+    /// 16 bytes, and zeros where there are none any more.
+    @inlinable @inline(__always)
+    public func vector(at i: Int) -> SIMD16<UInt8> { i &+ 16 <= byteCount ? sixteen(i) : i < byteCount ? last(from: i) : SIMD16() }
+
     @inlinable @inline(__always) func sixteen(_ i: Int) -> SIMD16<UInt8> { load(fromByteOffset: i, as: SIMD16<UInt8>.self) }
     /// The bytes from `i` on, of which there are fewer than 16, and zeros after them.
     @inlinable @inline(__always) func last(from i: Int) -> SIMD16<UInt8> {
@@ -86,6 +98,32 @@ extension RawSpan {
         }
         return SIMD16(lowHalf: SIMD8(together: v), highHalf: SIMD8())
     }
+}
+
+extension OutputSpan<UInt8> {
+    /// Appends the first `count` bytes of a vector. That is fast if there is room for all 16, whatever `count` is.
+    ///
+    ///     text.append(addingCapacity: bytes.count + 16) { out in
+    ///         for i in stride(from: 0, to: bytes.count, by: 16) { out.append(bytes.bytes.vector(at: i), count: min(16, bytes.count - i)) }
+    ///     }
+    @inlinable @inline(__always) @_lifetime(self: copy self)
+    public mutating func append(_ vector: SIMD16<UInt8>, count new: Int = 16) {
+        guard freeCapacity >= 16 else {
+            for i in 0..<new { append(vector[i]) }
+            return
+        }
+        let start = count
+        append(repeating: 0, count: 16)
+        var span = mutableSpan, bytes = span.mutableBytes
+        bytes.storeBytes(of: vector, toByteOffset: start, as: SIMD16<UInt8>.self)
+        removeLast(16 &- new)
+    }
+}
+
+extension SIMD64<UInt8> {
+    /// A bit for each byte that passes a test, which looks at 16 at a time. That of the first byte is lowest.
+    @inlinable @inline(__always)
+    public func bits(where test: (SIMD16<UInt8>) -> ByteMask) -> UInt64 { ByteMask.bits(test(lowHalf.lowHalf), test(lowHalf.highHalf), test(highHalf.lowHalf), test(highHalf.highHalf)) }
 }
 
 extension SIMD16<UInt8> {

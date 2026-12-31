@@ -16,6 +16,15 @@ extension SIMDMask where Storage == SIMD16<Int8> {
         let two = v.pairwiseSums(with: v), four = two.pairwiseSums(with: two)
         return four.pairwiseSums(with: four).uint16s[0]
     }
+
+    /// A bit for each lane of four masks, that of the first lane of the first one lowest. Little more work than ``bits`` of one.
+    @inlinable @inline(__always)
+    static func bits(_ a: Self, _ b: Self, _ c: Self, _ d: Self) -> UInt64 {
+        let places = SIMD16<UInt8>(1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128), none = SIMD16<UInt8>()
+        let ab = none.replacing(with: places, where: a).pairwiseSums(with: none.replacing(with: places, where: b))
+        let cd = none.replacing(with: places, where: c).pairwiseSums(with: none.replacing(with: places, where: d)), all = ab.pairwiseSums(with: cd)
+        return all.pairwiseSums(with: all).lowHalf.together
+    }
 }
 
 extension SIMD where Scalar: Comparable {
