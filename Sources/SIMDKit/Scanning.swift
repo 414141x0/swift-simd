@@ -75,7 +75,12 @@ extension RawSpan {
     @inlinable @inline(__always)
     public func block(at i: Int) -> SIMD64<UInt8> {
         if i &+ 64 <= byteCount { return SIMD64(lowHalf: SIMD32(lowHalf: sixteen(i), highHalf: sixteen(i &+ 16)), highHalf: SIMD32(lowHalf: sixteen(i &+ 32), highHalf: sixteen(i &+ 48))) }
-        return SIMD64(lowHalf: SIMD32(lowHalf: vector(at: i), highHalf: vector(at: i &+ 16)), highHalf: SIMD32(lowHalf: vector(at: i &+ 32), highHalf: vector(at: i &+ 48)))
+        return lastBlock(at: i)
+    }
+    /// Not inlined, because it happens once for each text, and would only be in the way of the loop.
+    @usableFromInline @inline(never)
+    func lastBlock(at i: Int) -> SIMD64<UInt8> {
+        SIMD64(lowHalf: SIMD32(lowHalf: vector(at: i), highHalf: vector(at: i &+ 16)), highHalf: SIMD32(lowHalf: vector(at: i &+ 32), highHalf: vector(at: i &+ 48)))
     }
     /// 16 bytes, and zeros where there are none any more.
     @inlinable @inline(__always)
