@@ -7,6 +7,12 @@ swiftc=${1:-swiftc}
 out=$(mktemp -d)
 trap "rm -rf '$out'" EXIT
 export SDKROOT=${SDKROOT:-$(xcrun --show-sdk-path)}
+# The C part, with checks of bounds, memory that is cleared, and signed pointers.
+for cpu in arm64 arm64e; do
+    print '#include "matrix.h"' | xcrun clang -x c -target $cpu-apple-macos27.0 -std=c17 -O2 -fbounds-safety -ftrivial-auto-var-init=zero -fstack-protector-strong \
+        -Wall -Wextra -Werror -Wno-unused-function -I $root/Sources/CMatrix -c - -o $out/header.out
+done
+print "CMatrix: ok"
 for m in SIMDKit MatrixKit "MatrixKit -D AMX"; do
     flags=(${=m}); m=${flags[1]}; shift flags
     $swiftc -O -wmo -parse-as-library -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers \

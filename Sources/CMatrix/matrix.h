@@ -22,7 +22,8 @@
 static inline int matrix_asks(const char *_Nonnull name) {
     int value = 0;
     size_t size = sizeof value;
-    return sysctlbyname(name, &value, &size, 0, 0) == 0 ? value : 0;
+    void *nothing = NULL;
+    return sysctlbyname(name, &value, &size, nothing, 0) == 0 ? value : 0;
 }
 #endif
 
@@ -70,8 +71,9 @@ static inline bool matrix_sme_float(const float *_Nonnull __counted_by(count) le
 #ifdef MATRIX_APPLE
     if (count < 32 || room < 32 * 32 || matrix_sme_is_taken()) { return false; }
     uint64_t steps = (uint64_t)count / 32;
-    const float *a = left, *b = right;
-    float *c = sums;
+    // Assembly takes addresses only. How far they go is checked above.
+    const float *__unsafe_indexable a = left, *__unsafe_indexable b = right;
+    float *__unsafe_indexable c = sums;
     __asm__ volatile(
         ".arch_extension sme\n"
         "smstart\n"
@@ -118,8 +120,8 @@ static inline bool matrix_sme_double(const double *_Nonnull __counted_by(count) 
 #ifdef MATRIX_APPLE
     if (count < 32 || half < count / 32 * 16 || room < 32 * 16 || matrix_sme_is_taken()) { return false; }
     uint64_t steps = (uint64_t)count / 32;
-    const double *a = left, *b = right;
-    double *c = sums;
+    const double *__unsafe_indexable a = left, *__unsafe_indexable b = right;
+    double *__unsafe_indexable c = sums;
     __asm__ volatile(
         ".arch_extension sme\n"
         ".arch_extension sme-f64f64\n"
