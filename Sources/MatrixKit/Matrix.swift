@@ -70,8 +70,31 @@ public struct MatrixSpan<Element: MatrixElement>: ~Escapable {
         precondition(some.lowerBound >= 0 && some.upperBound <= rows, "The matrix has fewer rows")
         return MatrixSpan(numbers.extracting(droppingFirst: min(some.lowerBound * stride, numbers.count)), rows: some.count, columns: columns, stride: stride)
     }
+    /// A part of the matrix: some of its rows, and of those some columns.
+    ///
+    ///     let corner = a[0..<4, 0..<4]
+    public subscript(_ r: Range<Int>, _ c: Range<Int>) -> MatrixSpan {
+        @_lifetime(copy self) get {
+            precondition(r.lowerBound >= 0 && r.upperBound <= rows && c.lowerBound >= 0 && c.upperBound <= columns, "The matrix is smaller")
+            return MatrixSpan(numbers.extracting(droppingFirst: min(r.lowerBound * stride + c.lowerBound, numbers.count)), rows: r.count, columns: c.count, stride: stride)
+        }
+    }
     public subscript(row: Int, column: Int) -> Element {
         precondition(row >= 0 && row < rows && column >= 0 && column < columns)
         return numbers[row * stride + column]
     }
+    /// The same numbers with its rows as columns. Nothing is copied.
+    public var transposed: TransposedMatrixSpan<Element> { @_lifetime(copy self) get { TransposedMatrixSpan(transposed: self) } }
+}
+
+/// A matrix whose rows are meant as columns, for the left side of a product.
+public struct TransposedMatrixSpan<Element: MatrixElement>: ~Escapable {
+    /// The matrix as it lies in memory.
+    public let transposed: MatrixSpan<Element>
+    public var rows: Int { transposed.columns }
+    public var columns: Int { transposed.rows }
+
+    @_lifetime(copy transposed)
+    init(transposed: MatrixSpan<Element>) { self.transposed = transposed }
+    public subscript(row: Int, column: Int) -> Element { transposed[column, row] }
 }

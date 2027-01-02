@@ -1,28 +1,9 @@
 import MatrixKit
 import Testing
 
-/// Numbers that have nothing in common, the same each time.
-private func some<N: MatrixElement>(_ count: Int, _ seed: UInt64 = 1) -> [N] {
-    var s = seed &* 0x9E37_79B9_7F4A_7C15
-    return (0..<count).map { _ in s ^= s << 13; s ^= s >> 7; s ^= s << 17; return N(Double(s >> 11) / Double(1 << 53) * 2 - 1) }
-}
-private func product<N: MatrixElement>(_ a: [N], _ b: [N], rows: Int, inner: Int, columns: Int) -> [N] {
-    var c = [N](repeating: 0, count: rows * columns), all = c.mutableSpan
-    all.add(product: MatrixSpan(a.span, rows: rows, columns: inner), MatrixSpan(b.span, rows: inner, columns: columns))
-    return c
-}
-private func turned<N>(_ a: [N], rows: Int, columns: Int) -> [N] { (0..<columns).flatMap { c in (0..<rows).map { a[$0 * columns + c] } } }
-/// The largest difference, in units of the last place of the largest number.
-private func off<N: MatrixElement>(_ a: [N], _ b: [N]) -> N {
-    guard a.count == b.count else { return .infinity }
-    let most = b.reduce(0) { max($0, abs($1)) }
-    return zip(a, b).reduce(0) { max($0, abs($1.0 - $1.1)) } / (most == 0 ? 1 : most) / .ulpOfOne
-}
-private func one<N: MatrixElement>(_ n: Int) -> [N] { (0..<n * n).map { $0 / n == $0 % n ? 1 : 0 } }
-
 @Suite struct PartsTests {
     /// Around where blocks begin, and more than one of them.
-    @Test(arguments: [1, 2, 3, 4, 7, 16, 47, 48, 49, 100, 150, 260]) func `equations are solved`(_ n: Int) {
+    @Test(arguments: [1, 2, 3, 4, 7, 16, 31, 32, 33, 47, 64, 65, 97, 128, 129, 150, 260]) func `equations are solved`(_ n: Int) {
         func check<N: MatrixElement>(_: N.Type) {
             let a: [N] = some(n * n), parts = LU(MatrixSpan(a.span, rows: n, columns: n))
             #expect(!parts.isSingular)
@@ -65,7 +46,8 @@ private func one<N: MatrixElement>(_ n: Int) -> [N] { (0..<n * n).map { $0 / n =
         func check<N: MatrixElement>(_: N.Type, _ a: [N], rank: Int, _ what: String) {
             let k = min(m, n), parts = QR(MatrixSpan(a.span, rows: m, columns: n)), most = N(m + n) * 2 + 20
             func areRight(_ v: [N], _ wide: Int) -> Bool { off(product(v, turned(v, rows: k, columns: wide), rows: k, inner: wide, columns: k), one(k)) < most }
-            #expect(areRight(parts.directions, m) && off(product(turned(parts.directions, rows: k, columns: m), parts.upper, rows: m, inner: k, columns: n), a) < most, "\(what), \(N.self)")
+            let directions = parts.makeDirections()
+            #expect(areRight(directions, m) && off(product(turned(directions, rows: k, columns: m), parts.upper, rows: m, inner: k, columns: n), a) < most, "\(what), \(N.self)")
             #expect((0..<k).allSatisfy { r in (0..<r).allSatisfy { parts.upper[r * n + $0] == 0 } })
             let s = Stretching(MatrixSpan(a.span, rows: m, columns: n))
             #expect(areRight(s.from, n) && areRight(s.to, m) || rank < k, "\(what), \(N.self)")

@@ -54,17 +54,32 @@ let looks = Matrix<256, 512, Float> { row, column in weights[row][column] }
 let both = looks * words                                      // words has 512 rows, or this is an error
 
 // Numbers that are elsewhere already, and sizes that nobody knows before the program runs.
-out.add(product: MatrixSpan(a.span, rows: m, columns: k), MatrixSpan(b.span, rows: k, columns: n))
+let a = MatrixSpan(numbers.span, rows: m, columns: k), b = MatrixSpan(others.span, rows: k, columns: n)
+sums.add(product: a, b)
+sums.add(product: a[0..<4, 8..<16], b[8..<16, 0..<n])         // parts of them: nothing is copied
+squares.add(product: a.transposed, a)                         // rows as columns, which is the quickest product
 ```
 
-One core of an M4 Pro, in billions of operations a second:
+An M4 Pro, in billions of operations a second:
 
-| Rows and columns | 16 | 32 | 64 | 128 | 256 | 512 | 1024 |
-|---|--:|--:|--:|--:|--:|--:|--:|
-| `Float` with the matrix unit | | 49 | 116 | 260 | 460 | 710 | 780 |
-| `Float` with NEON | 15 | 28 | 59 | 87 | 100 | 105 | 105 |
-| `Double` with the matrix unit | | 28 | 52 | 120 | 185 | 210 | 200 |
-| `Double` with NEON | 11 | 21 | 33 | 42 | 51 | 54 | 54 |
+| Rows and columns | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048 |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| `Float` with the matrix unit | 18 | 145 | 600 | 1120 | 1530 | 1660 | 1610 | 1510 |
+| the same with `a.transposed` | 54 | 600 | 1800 | 1740 | 1790 | 1690 | 1510 | 1300 |
+| and by several tasks | | | | | 1690 | 2740 | 3540 | 3330 |
+| `Float` with NEON, one core | 19 | 38 | 69 | 88 | 101 | 108 | 112 | |
+| `Double` with the matrix unit | 25 | 96 | 286 | 390 | 414 | 446 | 425 | 350 |
+| and by several tasks | | | | | 590 | 850 | 920 | 830 |
+| `Double` with NEON, one core | 13 | 24 | 39 | 48 | 53 | 54 | 54 | |
+
+Cores share a matrix unit with their neighbours, and a processor has one for each group of them. So MatrixKit starts no threads. Who has a large product shares its rows out, here with [swift-parallel](https://github.com/414141x0/swift-parallel):
+
+```swift
+sums.concurrentForEach(partsOf: 64 * n) { place, rows in
+    let top = place.lowerBound / n
+    rows.add(product: a[top..<top + rows.count / n, 0..<k], b)
+}
+```
 
 It also takes matrices apart, which is how equations are solved:
 
@@ -73,19 +88,26 @@ let x = a.solution(for: b)                                    // a * x == b, or 
 let line = QR(points.span).leastSquares(heights)              // what comes closest to too many points
 let axes = Axes(covariance.span)                              // eigenvalues and their directions
 let flat = Stretching(a.span).rank                            // singular values
+let most = Stretching.values(of: a.span)[0]                   // without the directions, in two thirds of the time
+
+// One matrix after another, without any new memory.
+var parts = LU(a.span)
+for step in steps { parts.update(step.span); parts.solve(&x) }
 ```
 
-| | 4 | 32 | 128 | 512 | 1024 |
-|---|--:|--:|--:|--:|--:|
-| `LU`, and one solution | 0.001 | 0.006 | 0.08 | 1.3 | 5.5 |
-| `Cholesky`, for symmetric positive matrices | 0.0003 | 0.003 | 0.05 | 0.7 | 3.0 |
-| `QR` | 0.003 | 0.02 | 0.23 | 4.6 | 29 |
-| `Axes`, of symmetric matrices | 0.002 | 0.05 | 0.8 | 21 | 140 |
-| `Stretching` | 0.003 | 0.09 | 1.5 | 59 | 460 |
+Milliseconds for square matrices of `Float` on one core of an M4 Pro, and beside that what Apple's Accelerate takes with all of its threads:
 
-Milliseconds for square matrices of `Float` on one core of an M4 Pro. Up to about a hundred rows this is as fast as Apple's Accelerate or faster, and so is solving equations of any size. For the axes and the singular values of large matrices Accelerate takes a third and a fifth of the time.
+| | 4 | 32 | 128 | 512 | 1024 | 2048 | Accelerate, 1024 | 2048 |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| `LU`, and one solution | 0.0002 | 0.0024 | 0.034 | 0.37 | 1.3 | 7.0 | 1.9 | 11 |
+| `Cholesky`, for symmetric positive matrices | 0.0001 | 0.0018 | 0.012 | 0.09 | 0.37 | 2.6 | 0.6 | 2.2 |
+| `QR`, with its directions | 0.0014 | 0.012 | 0.066 | 0.72 | 3.8 | 24 | 15 | 86 |
+| `Axes`, of symmetric matrices | 0.001 | 0.029 | 0.25 | 2.7 | 12 | 75 | 41 | 229 |
+| `Stretching` | 0.002 | 0.047 | 0.44 | 5.2 | 23 | 144 | 81 | 434 |
 
-**Processors before M4 and A18** have a matrix unit too, called AMX. Apple never described it, so MatrixKit leaves it alone unless a program asks for it with the package's trait `AMX`:
+With `Double` all of them take about twice as long, and for 2048 rows, which fill the cache, four times. Around a hundred rows Accelerate is quicker for `LU` and `Cholesky`: 0.027 and 0.006 ms for 128.
+
+**Processors before M4 and A18** have a matrix unit too, called AMX. Apple never described it, so MatrixKit leaves it alone unless a program asks for it with the package's trait `AMX`. On an A14 a product of 512 rows then takes 0.3 ms instead of 5:
 
 ```swift
 .package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.7.0"), traits: ["AMX"])

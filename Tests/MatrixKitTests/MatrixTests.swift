@@ -26,9 +26,21 @@ private func slowly<N: MatrixElement>(_ a: [N], _ b: [N], _ m: Int, _ k: Int, _ 
                 var c = before, out = c.mutableSpan
                 out.add(product: MatrixSpan(a.span, rows: m, columns: k), MatrixSpan(b.span, rows: k, columns: n), engine: engine)
                 #expect(c == right, "\(N.self), \(engine)")
+                // With the left one turned: as the same matrix with its rows as columns gives the same.
+                let over = (0..<m * k).map { a[$0 % m * k + $0 / m] }
+                var d = before, turned = d.mutableSpan
+                turned.add(product: MatrixSpan(over.span, rows: k, columns: m).transposed, MatrixSpan(b.span, rows: k, columns: n), engine: engine)
+                #expect(d == right, "\(N.self), \(engine), turned")
             }
         }
         check(Float.self); check(Double.self)
+    }
+    /// Too large for plain loops: whatever is multiplied by the product has to give what comes out if it goes through one matrix after the other.
+    @Test func `large ones are right too`() {
+        let m = 1040, k = 1100, n = 1030, a: [Float] = numbers(m * k, 3), b: [Float] = numbers(k * n, 11), x: [Float] = (0..<n).map { Float($0 % 2) }
+        var c = [Float](repeating: 0, count: m * n), out = c.mutableSpan
+        out.add(product: MatrixSpan(a.span, rows: m, columns: k), MatrixSpan(b.span, rows: k, columns: n))
+        #expect(slowly(c, x, m, n, 1) == slowly(a, slowly(b, x, k, n, 1), m, k, 1))
     }
     @Test(arguments: [10, 90]) func `rows may lie further apart, and what is between them stays`(_ n: Int) {
         let a: [Float] = numbers(n * (n + 3), 1), b: [Float] = numbers(n * (n + 7), 2)
