@@ -120,7 +120,7 @@ step.update(&others, by: next.span)                           // the rows after 
 **Processors before M4 and A18** have a matrix unit too, called AMX. Apple never described it, so MatrixKit leaves it alone unless a program asks for it with the package's trait `AMX`. On an A14 a product of 512 rows then takes 0.3 ms instead of 5:
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.7.0"), traits: ["AMX"])
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.8.0"), traits: ["AMX"])
 ```
 
 **Why only matrices?** Some cores share one unit. For work on each pixel, such as turning colours into others, it is 1.3 times as fast as NEON on one core, but on all cores together NEON is almost three times as fast. So everything in SIMDKit stays with NEON, and `Parallel` of [swift-parallel](https://github.com/414141x0/swift-parallel) brings in the other cores.
@@ -128,7 +128,7 @@ step.update(&others, by: next.span)                           // the rows after 
 ## Add it
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.7.0"))
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.8.0"))
 ```
 
 and `.product(name: "SIMDKit", package: "swift-simd")` or `.product(name: "MatrixKit", package: "swift-simd")` to the target. Needs Swift 6.4.
