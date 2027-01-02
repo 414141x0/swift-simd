@@ -1,5 +1,9 @@
 import Foundation
+#if DEBUG
+@testable import SIMDKit
+#else
 import SIMDKit
+#endif
 import Testing
 
 @Test("Bits of a mask, for every lane")
@@ -205,6 +209,11 @@ func lanes() {
             #expect(Int(r[k]) == 5 + (4 * k..<4 * k + 4).reduce(0) { $0 + Int(a[$1]) * Int(b[$1]) })
             #expect(Int(s[k]) == 5 + (4 * k..<4 * k + 4).reduce(0) { $0 + Int(c[$1]) * Int(d[$1]) })
         }
+        #if DEBUG
+        // What iPhones get has to be the same, also for the largest numbers.
+        for (a, b) in [(a, b), (SIMD16(repeating: -128), SIMD16(repeating: -128)), (SIMD16(repeating: -128), SIMD16(repeating: 127))] { #expect(r.addingInPairs(a, b) == r.adding(products: a, b)) }
+        for (c, d) in [(c, d), (SIMD16(repeating: 255), SIMD16(repeating: 255))] { #expect(s.addingInPairs(c, d) == s.adding(products: c, d)) }
+        #endif
     }
     @Test func `fractions become whole`() {
         let v = SIMD8<Float>(1.5, -1.5, 2.5, 1e20, -1e20, .nan, 0.4999, -7.9)

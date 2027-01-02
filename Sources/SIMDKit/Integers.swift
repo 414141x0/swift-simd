@@ -125,11 +125,34 @@ extension SIMD4<Int32> {
     @inlinable @inline(__always) public func min() -> Int32 { vminvq_s32(self) }
     @inlinable @inline(__always) public func max() -> Int32 { vmaxvq_s32(self) }
     /// Adds the products of each four bytes to a lane.
-    @inlinable @inline(__always) public func adding(products a: SIMD16<Int8>, _ b: SIMD16<Int8>) -> Self { vdotq_s32(self, a, b) }
+    @inlinable @inline(__always) public func adding(products a: SIMD16<Int8>, _ b: SIMD16<Int8>) -> Self {
+        #if os(macOS) || targetEnvironment(simulator) || PORTABLE || !arch(arm64)
+        vdotq_s32(self, a, b)
+        #else
+        addingInPairs(a, b)
+        #endif
+    }
+    #if arch(arm64) && !PORTABLE
+    /// The same in six steps. All processors that these systems run on have an instruction for it, but for an iPhone the compiler counts on less than that.
+    @usableFromInline @inline(__always) func addingInPairs(_ a: SIMD16<Int8>, _ b: SIMD16<Int8>) -> Self {
+        vaddq_s32(self, vpaddq_s32(vpaddlq_s16(vmull_s8(vget_low_s8(a), vget_low_s8(b))), vpaddlq_s16(vmull_high_s8(a, b))))
+    }
+    #endif
 }
 extension SIMD4<UInt32> {
     /// Adds the products of each four bytes to a lane.
-    @inlinable @inline(__always) public func adding(products a: SIMD16<UInt8>, _ b: SIMD16<UInt8>) -> Self { vdotq_u32(self, a, b) }
+    @inlinable @inline(__always) public func adding(products a: SIMD16<UInt8>, _ b: SIMD16<UInt8>) -> Self {
+        #if os(macOS) || targetEnvironment(simulator) || PORTABLE || !arch(arm64)
+        vdotq_u32(self, a, b)
+        #else
+        addingInPairs(a, b)
+        #endif
+    }
+    #if arch(arm64) && !PORTABLE
+    @usableFromInline @inline(__always) func addingInPairs(_ a: SIMD16<UInt8>, _ b: SIMD16<UInt8>) -> Self {
+        vaddq_u32(self, vpaddq_u32(vpaddlq_u16(vmull_u8(vget_low_u8(a), vget_low_u8(b))), vpaddlq_u16(vmull_high_u8(a, b))))
+    }
+    #endif
 }
 extension SIMD8<Int32> {
     @inlinable @inline(__always) public var magnitudes: Self { Self(lowHalf: vabsq_s32(lowHalf), highHalf: vabsq_s32(highHalf)) }
