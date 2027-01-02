@@ -22,7 +22,7 @@ public struct LU<Element: MatrixElement>: Sendable {
         triangles = Triangles(size: a.rows, hasOnes: true)
         order = Array(0..<a.rows)
         panel = Room(a.rows > 64 ? min(a.rows, Self.wide) * Room<Element>.stride(a.rows) : 0)
-        work = Room(a.rows > Self.wide ? max(a.rows, 64 * 64) : 0)
+        work = Room(a.rows > Self.wide ? Self.room(Self.wide, of: a.rows) : 0)
         update(a)
     }
     /// Takes another matrix of the same size apart, without any new memory.
@@ -52,6 +52,9 @@ public struct LU<Element: MatrixElement>: Sendable {
     }
     /// So many columns are done before the rest hears of it.
     private static var wide: Int { 128 }
+    /// What `columns` needs to work in for so many of them, with so many numbers each: one of them, or the square in which the left half meets the right one.
+    static func room(_ columns: Int, of count: Int) -> Int { max(count, Triangles<Element>.half(columns) * Self.apart(columns)) }
+    private static func apart(_ columns: Int) -> Int { max(64, Room<Element>.stride(Triangles<Element>.half(columns))) }
 }
 
 extension LU where Element: TiledElement {
@@ -92,6 +95,7 @@ extension LU where Element: TiledElement {
             rows.turn(MatrixSpan(all.span, whole[start..<n, start..<end]), to: here)
             do {
                 var down = down._mutatingExtracting(droppingFirst: start * T.side), up = up._mutatingExtracting(droppingFirst: start * T.side)
+                var moves = moves.mutableSpan
                 if !Self.columns(&rows, here, 0..<wide, &down, &up, &work, &moves) { isSingular = true }
             }
             var places = InlineArray<256, Int>(repeating: 0), count = 0
@@ -115,16 +119,16 @@ extension LU where Element: TiledElement {
     ///   - down, up: Get what undoes the squares of both triangles, turned.
     ///   - moves: Gets for each column which row takes the place of which.
     /// - Returns: Whether there was something to divide by in each.
-    private static func columns(_ p: inout MutableSpan<Element>, _ here: Part, _ part: Range<Int>, _ down: inout MutableSpan<Element>, _ up: inout MutableSpan<Element>,
-                                _ work: inout MutableSpan<Element>, _ moves: inout InlineArray<128, Int>) -> Bool {
+    static func columns(_ p: inout MutableSpan<Element>, _ here: Part, _ part: Range<Int>, _ down: inout MutableSpan<Element>, _ up: inout MutableSpan<Element>,
+                        _ work: inout MutableSpan<Element>, _ moves: inout MutableSpan<Int>) -> Bool {
         typealias T = Triangles<Element>
         let high = here.columns, from = part.lowerBound
         if part.count > 16 {
             let middle = from + (part.count > T.side ? T.half(part.count) : 16), left = from..<middle, right = middle..<part.upperBound
             let isFirst = columns(&p, here, left, &down, &up, &work, &moves)
-            move(&p, here, right, left, moves)
+            move(&p, here, right, left, moves.span)
             // What the columns on the left do to those on the right: first to their upper rows, where each row needs the ones above. Those are rows in this place, and columns in the other one.
-            let above = Part(rows: left.count, columns: right.count, stride: 64)
+            let above = Part(rows: left.count, columns: right.count, stride: Self.apart(part.count))
             work.turn(MatrixSpan(p.span, here[right, left]), to: above)
             if left.count > 16 { work.solve(MatrixSpan(p.span, here), left, above, down.span) } else {
                 for r in 1..<left.count {
@@ -135,7 +139,7 @@ extension LU where Element: TiledElement {
             p.turn(MatrixSpan(work.span, above), to: here[right, left])
             p.add(turned: MatrixSpan(work.span, above), here[left, middle..<high], to: here[right, middle..<high], .minus)
             let isSecond = columns(&p, here, right, &down, &up, &work, &moves)
-            move(&p, here, left, right, moves)
+            move(&p, here, left, right, moves.span)
             if part.count <= T.side { undo(p.span, here, part, &down, &up) }
             return isFirst && isSecond
         }
@@ -159,12 +163,14 @@ extension LU where Element: TiledElement {
         return isWhole
     }
     /// Rows change places in some other columns as well.
-    private static func move(_ p: inout MutableSpan<Element>, _ here: Part, _ columns: Range<Int>, _ rows: Range<Int>, _ moves: InlineArray<128, Int>) {
-        var from = InlineArray<64, Int>(repeating: 0), to = from, count = 0
-        for k in rows where moves[k] != k { from[count] = k; to[count] = moves[k]; count += 1 }
-        for c in columns {
-            var column = p._mutatingExtracting(here.row(c))
-            for i in 0..<count { column.swapAt(from[i], to[i]) }
+    private static func move(_ p: inout MutableSpan<Element>, _ here: Part, _ columns: Range<Int>, _ rows: Range<Int>, _ moves: Span<Int>) {
+        for some in stride(from: rows.lowerBound, to: rows.upperBound, by: 64) {
+            var from = InlineArray<64, Int>(repeating: 0), to = from, count = 0
+            for k in some..<min(some + 64, rows.upperBound) where moves[k] != k { from[count] = k; to[count] = moves[k]; count += 1 }
+            for c in columns {
+                var column = p._mutatingExtracting(here.row(c))
+                for i in 0..<count { column.swapAt(from[i], to[i]) }
+            }
         }
     }
     private static func undo(_ p: Span<Element>, _ here: Part, _ part: Range<Int>, _ down: inout MutableSpan<Element>, _ up: inout MutableSpan<Element>) {

@@ -107,7 +107,7 @@ extension Triangles where Element: TiledElement {
         for i in Swift.stride(from: 0, to: rows, by: Self.side) { let square = Self.square(i..<min(i + Self.side, rows)); turned.turn(MatrixSpan(down, square), to: square) }
     }
     /// The triangle is made above the diagonal, as rows that follow each other are what the product takes. Below it nothing is looked at.
-    private static func root(_ all: inout MutableSpan<Element>, _ undone: inout MutableSpan<Element>, _ whole: Part, _ part: Range<Int>) -> Bool {
+    static func root(_ all: inout MutableSpan<Element>, _ undone: inout MutableSpan<Element>, _ whole: Part, _ part: Range<Int>) -> Bool {
         if part.count > side {
             let middle = part.lowerBound + half(part.count), first = part.lowerBound..<middle, second = middle..<part.upperBound, right = whole[first, second]
             guard root(&all, &undone, whole, first) else { return false }
@@ -139,14 +139,23 @@ extension MutableSpan where Element: TiledElement {
         solve(whole, middle..<rows.upperBound, x[half..<x.rows, columns], undone)
     }
     /// The same for a triangle from elsewhere.
-    mutating func solve(_ triangle: MatrixSpan<Element>, _ rows: Range<Int>, _ x: Part, _ undone: Span<Element>) {
+    /// - Parameters:
+    ///   - isTurned: Whether it is there turned.
+    ///   - goesDown: Whether the first row is known first, and not the last one.
+    ///   - undone: What undoes its small squares, turned if the triangle isn't.
+    mutating func solve(_ triangle: MatrixSpan<Element>, _ rows: Range<Int>, _ x: Part, _ undone: Span<Element>, isTurned: Bool = true, goesDown: Bool = true) {
         typealias T = Triangles<Element>
         let columns = 0..<x.columns
-        if rows.count <= T.side { return multiply(x, by: MatrixSpan(undone, T.square(rows)), goesDown: true) }
-        let half = T.half(rows.count), middle = rows.lowerBound + half
-        solve(triangle, rows.lowerBound..<middle, x[0..<half, columns], undone)
-        add(turned: triangle[rows.lowerBound..<middle, middle..<rows.upperBound], x[0..<half, columns], to: x[half..<x.rows, columns], .minus)
-        solve(triangle, middle..<rows.upperBound, x[half..<x.rows, columns], undone)
+        if rows.count <= T.side { return multiply(x, by: MatrixSpan(undone, T.square(rows)), goesDown: goesDown) }
+        let half = T.half(rows.count), middle = rows.lowerBound + half, upper = (rows.lowerBound..<middle, x[0..<half, columns]), lower = (middle..<rows.upperBound, x[half..<x.rows, columns])
+        let (first, second) = goesDown ? (upper, lower) : (lower, upper)
+        solve(triangle, first.0, first.1, undone, isTurned: isTurned, goesDown: goesDown)
+        if isTurned { add(turned: triangle[first.0, second.0], first.1, to: second.1, .minus) } else {
+            let known = span.copied(first.1)
+            var rest = _mutatingExtracting(droppingFirst: second.1.at)
+            rest.add(triangle[second.0, first.0], MatrixSpan(known.span, rows: first.1.rows, columns: x.columns), stride: x.stride, .minus)
+        }
+        solve(triangle, second.0, second.1, undone, isTurned: isTurned, goesDown: goesDown)
     }
     /// Multiplies a small triangle, turned, by some rows, and puts the product into their place.
     ///

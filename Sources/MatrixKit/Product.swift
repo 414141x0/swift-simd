@@ -18,23 +18,35 @@ extension MutableSpan where Element: MatrixElement {
     /// - Parameters:
     ///   - stride: How many numbers lie between the beginnings of two rows, if that is more than a row has.
     ///   - engine: What multiplies if there is enough to do, for tasks that leave the matrix unit to another one. If the processor doesn't have it, its vectors do it.
-    public mutating func add(product a: MatrixSpan<Element>, _ b: MatrixSpan<Element>, stride: Int? = nil, engine: MatrixEngine = Element.bestEngine) {
-        let stride = stride ?? b.columns
-        precondition(a.columns == b.rows, "The left one needs as many columns as the right one has rows")
-        precondition(stride >= b.columns && (a.rows == 0 || (a.rows - 1) * stride + b.columns <= count), "There is no room for the product")
-        if a.rows == 0 || b.columns == 0 || a.columns == 0 { return }
-        Element._add(a, b, to: &self, stride: stride, engine: engine == Element.bestEngine ? engine : .vectors)
-    }
+    public mutating func add(product a: MatrixSpan<Element>, _ b: MatrixSpan<Element>, stride: Int? = nil, engine: MatrixEngine = Element.bestEngine) { take(a, b, stride ?? b.columns, isMinus: false, engine) }
     /// The same with the rows of the left one as columns. That is the quickest product there is, as both are read along their rows.
     ///
     ///     squares.add(product: a.transposed, a)
-    public mutating func add(product a: TransposedMatrixSpan<Element>, _ b: MatrixSpan<Element>, stride: Int? = nil, engine: MatrixEngine = Element.bestEngine) {
-        let stride = stride ?? b.columns
-        precondition(a.columns == b.rows, "The left one needs as many columns as the right one has rows")
-        precondition(stride >= b.columns && (a.rows == 0 || (a.rows - 1) * stride + b.columns <= count), "There is no room for the product")
+    public mutating func add(product a: TransposedMatrixSpan<Element>, _ b: MatrixSpan<Element>, stride: Int? = nil, engine: MatrixEngine = Element.bestEngine) { take(a, b, stride ?? b.columns, isMinus: false, engine) }
+
+    fileprivate mutating func take(_ a: MatrixSpan<Element>, _ b: MatrixSpan<Element>, _ stride: Int, isMinus: Bool, _ engine: MatrixEngine) {
+        check(a.rows, a.columns, b, stride)
         if a.rows == 0 || b.columns == 0 || a.columns == 0 { return }
-        Element._add(turned: a.transposed, b, to: &self, stride: stride, engine: engine == Element.bestEngine ? engine : .vectors)
+        Element._add(a, b, to: &self, stride: stride, isMinus: isMinus, engine: engine == Element.bestEngine ? engine : .vectors)
     }
+    fileprivate mutating func take(_ a: TransposedMatrixSpan<Element>, _ b: MatrixSpan<Element>, _ stride: Int, isMinus: Bool, _ engine: MatrixEngine) {
+        check(a.rows, a.columns, b, stride)
+        if a.rows == 0 || b.columns == 0 || a.columns == 0 { return }
+        Element._add(turned: a.transposed, b, to: &self, stride: stride, isMinus: isMinus, engine: engine == Element.bestEngine ? engine : .vectors)
+    }
+    private func check(_ rows: Int, _ inner: Int, _ b: MatrixSpan<Element>, _ stride: Int) {
+        precondition(inner == b.rows, "The left one needs as many columns as the right one has rows")
+        precondition(stride >= b.columns && (rows == 0 || (rows - 1) * stride + b.columns <= count), "There is no room for the product")
+    }
+}
+extension MutableMatrixSpan {
+    /// Adds the product of two matrices. See ``Swift/MutableSpan/add(product:_:stride:engine:)``.
+    public mutating func add(product a: MatrixSpan<Element>, _ b: MatrixSpan<Element>, engine: MatrixEngine = Element.bestEngine) { fits(a.rows, b); numbers.take(a, b, stride, isMinus: false, engine) }
+    public mutating func add(product a: TransposedMatrixSpan<Element>, _ b: MatrixSpan<Element>, engine: MatrixEngine = Element.bestEngine) { fits(a.rows, b); numbers.take(a, b, stride, isMinus: false, engine) }
+    /// Takes the product of two matrices away.
+    public mutating func subtract(product a: MatrixSpan<Element>, _ b: MatrixSpan<Element>, engine: MatrixEngine = Element.bestEngine) { fits(a.rows, b); numbers.take(a, b, stride, isMinus: true, engine) }
+    public mutating func subtract(product a: TransposedMatrixSpan<Element>, _ b: MatrixSpan<Element>, engine: MatrixEngine = Element.bestEngine) { fits(a.rows, b); numbers.take(a, b, stride, isMinus: true, engine) }
+    private func fits(_ rows: Int, _ b: MatrixSpan<Element>) { precondition(rows == self.rows && b.columns == columns, "The product has another size") }
 }
 
 extension MutableSpan where Element: TiledElement {

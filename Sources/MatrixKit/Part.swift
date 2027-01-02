@@ -26,7 +26,8 @@ struct Part {
 /// Memory to work in. It begins where a line of the cache does, and is there once for everything that needs it in turn.
 struct Room<Element: MatrixElement>: Sendable {
     private var numbers: [Element]
-    private var start: Int, count: Int
+    private var start: Int
+    private(set) var count: Int
 
     private init() { (numbers, start, count) = ([], 0, 0) }
     init(_ count: Int) {

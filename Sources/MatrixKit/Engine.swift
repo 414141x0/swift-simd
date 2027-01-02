@@ -19,13 +19,19 @@ public protocol MatrixElement: BinaryFloatingPoint, BitwiseCopyable, Convertible
     /// The fastest engine for large products that this processor has.
     static var bestEngine: MatrixEngine { get }
     // The product as a whole is here, so that it is made for each kind of number once, and in this module. The second one is for a left matrix that is meant turned.
-    static func _add(_ a: MatrixSpan<Self>, _ b: MatrixSpan<Self>, to sums: inout MutableSpan<Self>, stride: Int, engine: MatrixEngine)
-    static func _add(turned a: MatrixSpan<Self>, _ b: MatrixSpan<Self>, to sums: inout MutableSpan<Self>, stride: Int, engine: MatrixEngine)
+    static func _add(_ a: MatrixSpan<Self>, _ b: MatrixSpan<Self>, to sums: inout MutableSpan<Self>, stride: Int, isMinus: Bool, engine: MatrixEngine)
+    static func _add(turned a: MatrixSpan<Self>, _ b: MatrixSpan<Self>, to sums: inout MutableSpan<Self>, stride: Int, isMinus: Bool, engine: MatrixEngine)
     // And so are all ways to take a matrix apart.
     static func _takeApart(_ a: MatrixSpan<Self>, into parts: inout LU<Self>)
     static func _takeApart(_ a: MatrixSpan<Self>, into parts: inout Cholesky<Self>) -> Bool
     static func _solve(_ parts: borrowing LU<Self>, _ b: inout MutableSpan<Self>)
     static func _solve(_ parts: borrowing Cholesky<Self>, _ b: inout MutableSpan<Self>)
+    static func _set(_ out: inout MutableMatrixSpan<Self>, to a: MatrixSpan<Self>, isTurned: Bool)
+    static func _takeApart(_ rows: inout MutableMatrixSpan<Self>, into step: inout LUStep<Self>)
+    static func _takeApart(_ rows: inout MutableMatrixSpan<Self>, into step: inout CholeskyStep<Self>) -> Bool
+    static func _update(_ others: inout MutableMatrixSpan<Self>, by rows: MatrixSpan<Self>, _ step: borrowing LUStep<Self>)
+    static func _update(_ others: inout MutableMatrixSpan<Self>, by rows: MatrixSpan<Self>, after: Int, _ step: borrowing CholeskyStep<Self>)
+    static func _solve(_ x: inout MutableMatrixSpan<Self>, _ square: MatrixSpan<Self>, _ undone: Span<Self>, isTurned: Bool, goesDown: Bool)
     static func _takeApart(_ a: MatrixSpan<Self>, into parts: inout QR<Self>)
     static func _directions(_ parts: borrowing QR<Self>) -> [Self]
     static func _mirror(_ b: inout MutableSpan<Self>, _ parts: borrowing QR<Self>)
@@ -118,12 +124,18 @@ extension Float: TiledElement {
     static func unitExchange(_ all: inout MutableSpan<Float>, _ places: Span<Int>, _ columns: Int) -> Bool { matrix_sme_float_exchange(&all, places, columns) }
     static func unitSums(_ rows: Span<Float>, _ numbers: Span<Float>, _ out: inout MutableSpan<Float>, _ work: matrix_work) -> Bool { matrix_sme_float_sums(rows, numbers, &out, work) }
     static func unitDots(_ rows: Span<Float>, _ numbers: Span<Float>, _ out: inout MutableSpan<Float>, _ work: matrix_work) -> Bool { matrix_sme_float_dots(rows, numbers, &out, work) }
-    public static func _add(_ a: MatrixSpan<Float>, _ b: MatrixSpan<Float>, to sums: inout MutableSpan<Float>, stride: Int, engine: MatrixEngine) { sums.add(a, b, stride: stride, engine: engine) }
-    public static func _add(turned a: MatrixSpan<Float>, _ b: MatrixSpan<Float>, to sums: inout MutableSpan<Float>, stride: Int, engine: MatrixEngine) { sums.add(turned: a, b, stride: stride, engine: engine) }
+    public static func _add(_ a: MatrixSpan<Float>, _ b: MatrixSpan<Float>, to sums: inout MutableSpan<Float>, stride: Int, isMinus: Bool, engine: MatrixEngine) { sums.add(a, b, stride: stride, isMinus ? .minus : [], engine: engine) }
+    public static func _add(turned a: MatrixSpan<Float>, _ b: MatrixSpan<Float>, to sums: inout MutableSpan<Float>, stride: Int, isMinus: Bool, engine: MatrixEngine) { sums.add(turned: a, b, stride: stride, isMinus ? .minus : [], engine: engine) }
     public static func _takeApart(_ a: MatrixSpan<Float>, into parts: inout LU<Float>) { parts.takeApart(a) }
     public static func _takeApart(_ a: MatrixSpan<Float>, into parts: inout Cholesky<Float>) -> Bool { parts.takeApart(a) }
     public static func _solve(_ parts: borrowing LU<Float>, _ b: inout MutableSpan<Float>) { parts.solveAll(&b) }
     public static func _solve(_ parts: borrowing Cholesky<Float>, _ b: inout MutableSpan<Float>) { parts.solveAll(&b) }
+    public static func _set(_ out: inout MutableMatrixSpan<Float>, to a: MatrixSpan<Float>, isTurned: Bool) { let all = out.whole; if isTurned { out.numbers.turn(a, to: all) } else { out.numbers.put(a, to: all) } }
+    public static func _takeApart(_ rows: inout MutableMatrixSpan<Float>, into step: inout LUStep<Float>) { step.take(&rows) }
+    public static func _takeApart(_ rows: inout MutableMatrixSpan<Float>, into step: inout CholeskyStep<Float>) -> Bool { step.take(&rows) }
+    public static func _update(_ others: inout MutableMatrixSpan<Float>, by rows: MatrixSpan<Float>, _ step: borrowing LUStep<Float>) { step.change(&others, by: rows) }
+    public static func _update(_ others: inout MutableMatrixSpan<Float>, by rows: MatrixSpan<Float>, after: Int, _ step: borrowing CholeskyStep<Float>) { step.change(&others, by: rows, after: after) }
+    public static func _solve(_ x: inout MutableMatrixSpan<Float>, _ square: MatrixSpan<Float>, _ undone: Span<Float>, isTurned: Bool, goesDown: Bool) { x.solve(square, undone, isTurned: isTurned, goesDown: goesDown) }
     public static func _takeApart(_ a: MatrixSpan<Float>, into parts: inout QR<Float>) { parts.takeApart(a) }
     public static func _directions(_ parts: borrowing QR<Float>) -> [Float] { parts.directions() }
     public static func _mirror(_ b: inout MutableSpan<Float>, _ parts: borrowing QR<Float>) { parts.mirror(&b) }
@@ -175,12 +187,18 @@ extension Double: TiledElement {
     static func unitExchange(_ all: inout MutableSpan<Double>, _ places: Span<Int>, _ columns: Int) -> Bool { matrix_sme_double_exchange(&all, places, columns) }
     static func unitSums(_ rows: Span<Double>, _ numbers: Span<Double>, _ out: inout MutableSpan<Double>, _ work: matrix_work) -> Bool { matrix_sme_double_sums(rows, numbers, &out, work) }
     static func unitDots(_ rows: Span<Double>, _ numbers: Span<Double>, _ out: inout MutableSpan<Double>, _ work: matrix_work) -> Bool { matrix_sme_double_dots(rows, numbers, &out, work) }
-    public static func _add(_ a: MatrixSpan<Double>, _ b: MatrixSpan<Double>, to sums: inout MutableSpan<Double>, stride: Int, engine: MatrixEngine) { sums.add(a, b, stride: stride, engine: engine) }
-    public static func _add(turned a: MatrixSpan<Double>, _ b: MatrixSpan<Double>, to sums: inout MutableSpan<Double>, stride: Int, engine: MatrixEngine) { sums.add(turned: a, b, stride: stride, engine: engine) }
+    public static func _add(_ a: MatrixSpan<Double>, _ b: MatrixSpan<Double>, to sums: inout MutableSpan<Double>, stride: Int, isMinus: Bool, engine: MatrixEngine) { sums.add(a, b, stride: stride, isMinus ? .minus : [], engine: engine) }
+    public static func _add(turned a: MatrixSpan<Double>, _ b: MatrixSpan<Double>, to sums: inout MutableSpan<Double>, stride: Int, isMinus: Bool, engine: MatrixEngine) { sums.add(turned: a, b, stride: stride, isMinus ? .minus : [], engine: engine) }
     public static func _takeApart(_ a: MatrixSpan<Double>, into parts: inout LU<Double>) { parts.takeApart(a) }
     public static func _takeApart(_ a: MatrixSpan<Double>, into parts: inout Cholesky<Double>) -> Bool { parts.takeApart(a) }
     public static func _solve(_ parts: borrowing LU<Double>, _ b: inout MutableSpan<Double>) { parts.solveAll(&b) }
     public static func _solve(_ parts: borrowing Cholesky<Double>, _ b: inout MutableSpan<Double>) { parts.solveAll(&b) }
+    public static func _set(_ out: inout MutableMatrixSpan<Double>, to a: MatrixSpan<Double>, isTurned: Bool) { let all = out.whole; if isTurned { out.numbers.turn(a, to: all) } else { out.numbers.put(a, to: all) } }
+    public static func _takeApart(_ rows: inout MutableMatrixSpan<Double>, into step: inout LUStep<Double>) { step.take(&rows) }
+    public static func _takeApart(_ rows: inout MutableMatrixSpan<Double>, into step: inout CholeskyStep<Double>) -> Bool { step.take(&rows) }
+    public static func _update(_ others: inout MutableMatrixSpan<Double>, by rows: MatrixSpan<Double>, _ step: borrowing LUStep<Double>) { step.change(&others, by: rows) }
+    public static func _update(_ others: inout MutableMatrixSpan<Double>, by rows: MatrixSpan<Double>, after: Int, _ step: borrowing CholeskyStep<Double>) { step.change(&others, by: rows, after: after) }
+    public static func _solve(_ x: inout MutableMatrixSpan<Double>, _ square: MatrixSpan<Double>, _ undone: Span<Double>, isTurned: Bool, goesDown: Bool) { x.solve(square, undone, isTurned: isTurned, goesDown: goesDown) }
     public static func _takeApart(_ a: MatrixSpan<Double>, into parts: inout QR<Double>) { parts.takeApart(a) }
     public static func _directions(_ parts: borrowing QR<Double>) -> [Double] { parts.directions() }
     public static func _mirror(_ b: inout MutableSpan<Double>, _ parts: borrowing QR<Double>) { parts.mirror(&b) }

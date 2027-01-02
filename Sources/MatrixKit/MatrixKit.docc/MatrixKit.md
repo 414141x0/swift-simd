@@ -12,7 +12,7 @@ let words = Matrix<512, 64, Float>(repeating: 1)
 let both = looks * words        // a Matrix<256, 64, Float>
 ```
 
-``MatrixSpan`` looks at numbers that are elsewhere already, and a part of one is another one: `a[0..<4, 8..<16]`. `add(product:_:stride:engine:)` of `MutableSpan` adds a product to numbers in place.
+``MatrixSpan`` looks at numbers that are elsewhere already, and a part of one is another one: `a[0..<4, 8..<16]`, or `a[4..., 0...]`. ``MutableMatrixSpan`` is the same for numbers that change. `add(product:_:stride:engine:)` of `MutableSpan` adds a product to numbers in place.
 
 Which way is taken depends on how much there is to do. A few numbers are multiplied directly. More go to the matrix unit, which reads them where they are, or are put in order for NEON if the processor has no such unit. The results are the same for whole numbers, and else differ in their last digits.
 
@@ -73,6 +73,11 @@ Numbers that would run over or vanish when they are squared are scaled first. Va
 - ``Cholesky``
 - ``QR``
 
+### Equations on many cores
+
+- ``LUStep``
+- ``CholeskyStep``
+
 ### What a matrix does
 
 - ``Axes``
@@ -83,6 +88,7 @@ Numbers that would run over or vanish when they are squared are scaled first. Va
 - ``Matrix``
 - ``MatrixSpan``
 - ``TransposedMatrixSpan``
+- ``MutableMatrixSpan``
 - ``MatrixElement``
 
 ### What multiplies

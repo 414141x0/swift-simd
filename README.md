@@ -107,6 +107,16 @@ Milliseconds for square matrices of `Float` on one core of an M4 Pro, and beside
 
 With `Double` all of them take about twice as long, and for 2048 rows, which fill the cache, four times. Around a hundred rows Accelerate is quicker for `LU` and `Cholesky`: 0.027 and 0.006 ms for 128.
 
+Large matrices are for more than one core. `LUStep` and `CholeskyStep` take some columns or rows apart, and then anybody can change the others by them, in any order and at the same time:
+
+```swift
+var step = CholeskyStep<Float>(rows: 128)
+let isPositive = step.takeApart(&next)                        // `next` is a MutableMatrixSpan: 128 rows, from the diagonal on
+step.update(&others, by: next.span)                           // the rows after them, or any further ones
+```
+
+`TensorAlgebra` of [swift-tensors](https://github.com/414141x0/swift-tensors) gives the others to all cores and to the GPU: 4096 equations take 19 ms then, and 8.5 if the matrix is positive.
+
 **Processors before M4 and A18** have a matrix unit too, called AMX. Apple never described it, so MatrixKit leaves it alone unless a program asks for it with the package's trait `AMX`. On an A14 a product of 512 rows then takes 0.3 ms instead of 5:
 
 ```swift
