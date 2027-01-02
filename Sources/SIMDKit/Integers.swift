@@ -133,7 +133,7 @@ extension SIMD4<Int32> {
         #endif
     }
     #if arch(arm64) && !PORTABLE
-    /// The same in six steps. All processors that these systems run on have an instruction for it, but for an iPhone the compiler counts on less than that.
+    /// The same in six steps. The instruction for it came with the A13, and for devices other than a Mac the compiler counts on an older processor.
     @usableFromInline @inline(__always) func addingInPairs(_ a: SIMD16<Int8>, _ b: SIMD16<Int8>) -> Self {
         vaddq_s32(self, vpaddq_s32(vpaddlq_s16(vmull_s8(vget_low_s8(a), vget_low_s8(b))), vpaddlq_s16(vmull_high_s8(a, b))))
     }
