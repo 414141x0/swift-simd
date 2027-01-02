@@ -99,11 +99,7 @@ extension MatrixSpan where Element: TiledElement {
                 let from = numbers.extracting(droppingFirst: (part.lowerBound + top + y) * stride + along.lowerBound).bytes, step = stride * size
                 var x = 0
                 while x + 4 <= along.count {
-                    func at(_ r: Int) -> SIMD4<Element> { from.load(fromByteOffset: r * step + x * size, as: Element.Four.self) }
-                    func pair(_ a: SIMD2<Element>, _ b: SIMD2<Element>) -> SIMD4<Element> { SIMD4(lowHalf: a, highHalf: b) }
-                    let a = at(0), b = at(1), c = at(2), d = at(3)
-                    let ab = pair(a.evenHalf, b.evenHalf), cd = pair(c.evenHalf, d.evenHalf), ef = pair(a.oddHalf, b.oddHalf), gh = pair(c.oddHalf, d.oddHalf)
-                    let all: InlineArray<4, SIMD4<Element>> = [pair(ab.evenHalf, cd.evenHalf), pair(ef.evenHalf, gh.evenHalf), pair(ab.oddHalf, cd.oddHalf), pair(ef.oddHalf, gh.oddHalf)]
+                    let all = fourByFour { from.load(fromByteOffset: $0 * step + x * size, as: Element.Four.self) }
                     for i in 0..<4 { out.storeBytes(of: all[i], toByteOffset: (top * along.count + (x + i) * high + y) * size, as: Element.Four.self) }
                     x += 4
                 }

@@ -66,10 +66,29 @@ One core of an M4 Pro, in billions of operations a second:
 | `Double` with the matrix unit | | 28 | 52 | 120 | 185 | 210 | 200 |
 | `Double` with NEON | 11 | 21 | 33 | 42 | 51 | 54 | 54 |
 
+It also takes matrices apart, which is how equations are solved:
+
+```swift
+let x = a.solution(for: b)                                    // a * x == b, or nil if there isn't one solution
+let line = QR(points.span).leastSquares(heights)              // what comes closest to too many points
+let axes = Axes(covariance.span)                              // eigenvalues and their directions
+let flat = Stretching(a.span).rank                            // singular values
+```
+
+| | 4 | 32 | 128 | 512 | 1024 |
+|---|--:|--:|--:|--:|--:|
+| `LU`, and one solution | 0.001 | 0.006 | 0.08 | 1.3 | 5.5 |
+| `Cholesky`, for symmetric positive matrices | 0.0003 | 0.003 | 0.05 | 0.7 | 3.0 |
+| `QR` | 0.003 | 0.02 | 0.23 | 4.6 | 29 |
+| `Axes`, of symmetric matrices | 0.002 | 0.05 | 0.8 | 21 | 140 |
+| `Stretching` | 0.003 | 0.09 | 1.5 | 59 | 460 |
+
+Milliseconds for square matrices of `Float` on one core of an M4 Pro. Up to about a hundred rows this is as fast as Apple's Accelerate or faster, and so is solving equations of any size. For the axes and the singular values of large matrices Accelerate takes a third and a fifth of the time.
+
 **Processors before M4 and A18** have a matrix unit too, called AMX. Apple never described it, so MatrixKit leaves it alone unless a program asks for it with the package's trait `AMX`:
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.2"), traits: ["AMX"])
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.7.0"), traits: ["AMX"])
 ```
 
 **Why only matrices?** Some cores share one unit. For work on each pixel, such as turning colours into others, it is 1.3 times as fast as NEON on one core, but on all cores together NEON is almost three times as fast. So everything in SIMDKit stays with NEON, and `Parallel` of [swift-parallel](https://github.com/414141x0/swift-parallel) brings in the other cores.
@@ -77,7 +96,7 @@ One core of an M4 Pro, in billions of operations a second:
 ## Add it
 
 ```swift
-.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.2"))
+.package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.7.0"))
 ```
 
 and `.product(name: "SIMDKit", package: "swift-simd")` or `.product(name: "MatrixKit", package: "swift-simd")` to the target. Needs Swift 6.4.

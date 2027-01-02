@@ -59,6 +59,7 @@ private func slowly<N: MatrixElement>(_ a: [N], _ b: [N], _ m: Int, _ k: Int, _ 
             for await isRight in g { #expect(isRight) }
         }
     }
+#if os(macOS)
     @Test func `a product without room stops the program`() async {
         await #expect(processExitsWith: .failure) {
             let a = [Float](repeating: 1, count: 16)
@@ -66,4 +67,5 @@ private func slowly<N: MatrixElement>(_ a: [N], _ b: [N], _ m: Int, _ k: Int, _ 
             out.add(product: MatrixSpan(a.span, rows: 4, columns: 4), MatrixSpan(a.span, rows: 4, columns: 4))
         }
     }
+#endif
 }

@@ -19,6 +19,13 @@ public protocol MatrixElement: BinaryFloatingPoint, BitwiseCopyable, Sendable {
     static var bestEngine: MatrixEngine { get }
     // The product as a whole is here, so that it is made for each kind of number once, and in this module.
     static func _add(_ a: MatrixSpan<Self>, _ b: MatrixSpan<Self>, to sums: inout MutableSpan<Self>, stride: Int, engine: MatrixEngine)
+    // And so are all ways to take a matrix apart.
+    static func _lu(_ a: MatrixSpan<Self>) -> (parts: [Self], order: [Int], isOdd: Bool, isWhole: Bool)
+    static func _cholesky(_ a: MatrixSpan<Self>) -> [Self]?
+    static func _solve(_ t: [Self], _ n: Int, _ b: inout MutableSpan<Self>, _ columns: Int, after order: [Int]?, _ triangles: [_Triangle])
+    static func _qr(_ a: MatrixSpan<Self>) -> (directions: [Self], upper: [Self])
+    static func _axes(_ a: MatrixSpan<Self>) -> (values: [Self], directions: [Self])
+    static func _stretching(_ a: MatrixSpan<Self>) -> (values: [Self], to: [Self], from: [Self])
 }
 
 #if hasFeature(Embedded)
@@ -60,6 +67,12 @@ extension Float: TiledElement {
         return matrix_sme_float(a, b, &sums)
     }
     public static func _add(_ a: MatrixSpan<Float>, _ b: MatrixSpan<Float>, to sums: inout MutableSpan<Float>, stride: Int, engine: MatrixEngine) { sums.addTiles(a, b, stride, engine) }
+    public static func _lu(_ a: MatrixSpan<Float>) -> (parts: [Float], order: [Int], isOdd: Bool, isWhole: Bool) { lu(a) }
+    public static func _cholesky(_ a: MatrixSpan<Float>) -> [Float]? { cholesky(a) }
+    public static func _solve(_ t: [Float], _ n: Int, _ b: inout MutableSpan<Float>, _ columns: Int, after order: [Int]?, _ triangles: [_Triangle]) { solve(t, n, &b, columns, after: order, triangles) }
+    public static func _qr(_ a: MatrixSpan<Float>) -> (directions: [Float], upper: [Float]) { qr(a) }
+    public static func _axes(_ a: MatrixSpan<Float>) -> (values: [Float], directions: [Float]) { axes(a) }
+    public static func _stretching(_ a: MatrixSpan<Float>) -> (values: [Float], to: [Float], from: [Float]) { stretching(a) }
 }
 extension Double: TiledElement {
     typealias Vector = SIMD4<Double>
@@ -72,4 +85,10 @@ extension Double: TiledElement {
         return matrix_sme_double(a, b, &sums)
     }
     public static func _add(_ a: MatrixSpan<Double>, _ b: MatrixSpan<Double>, to sums: inout MutableSpan<Double>, stride: Int, engine: MatrixEngine) { sums.addTiles(a, b, stride, engine) }
+    public static func _lu(_ a: MatrixSpan<Double>) -> (parts: [Double], order: [Int], isOdd: Bool, isWhole: Bool) { lu(a) }
+    public static func _cholesky(_ a: MatrixSpan<Double>) -> [Double]? { cholesky(a) }
+    public static func _solve(_ t: [Double], _ n: Int, _ b: inout MutableSpan<Double>, _ columns: Int, after order: [Int]?, _ triangles: [_Triangle]) { solve(t, n, &b, columns, after: order, triangles) }
+    public static func _qr(_ a: MatrixSpan<Double>) -> (directions: [Double], upper: [Double]) { qr(a) }
+    public static func _axes(_ a: MatrixSpan<Double>) -> (values: [Double], directions: [Double]) { axes(a) }
+    public static func _stretching(_ a: MatrixSpan<Double>) -> (values: [Double], to: [Double], from: [Double]) { stretching(a) }
 }
